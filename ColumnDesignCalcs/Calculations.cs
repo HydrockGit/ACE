@@ -1334,15 +1334,21 @@ namespace ColumnDesignCalc
 
             if (steelData.Count == 0) SetSteelData();
 
+
+            // AR: Distance to the Isotherm Boundary
+
             Contour iso500 = col.TP.ContourPts.First(c => c.Level == 500);
             double maxX = iso500.Points.Max(x => x.X);
             double minX = iso500.Points.Min(x => x.X);
             double maxY = iso500.Points.Max(x => x.Y);
             double minY = iso500.Points.Min(x => x.Y);
 
+            
+
             double dX = Math.Min(Math.Abs(minX - col.LX / 2), Math.Abs(maxX - col.LX / 2));
             double dY = Math.Min(Math.Abs(minY - col.LY / 2), Math.Abs(maxY - col.LY / 2));
 
+            // AR: Reduced Sectional Axial Concrete Capacity
             double NRfi = (col.LX - 2 * dX) * (col.LY - 2 * dY) * 0.85 * col.ConcreteGrade.Fc / 1.5 / 1e3;
 
             double xspace = (col.LX - 2 * (col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0)) / (col.NRebarX - 1);
@@ -1368,6 +1374,8 @@ namespace ColumnDesignCalc
             double Mx = 0;
             double My = 0;
 
+            // AR: Moment Checks in LX Direction
+
             double As = Math.Pow(col.BarDiameter / 2, 2) * Math.PI / 1e6;
 
             double As1Fsd = 0;
@@ -1381,6 +1389,9 @@ namespace ColumnDesignCalc
             double X = As1Fsd / (col.LX - 2 * dX) / col.ConcreteGrade.Fc;
 
             Mx = As1Fsd * Math.Abs(yy - (col.LY / 2 - X / 2)) + As1Fsd * (col.LY - 2 * yy);
+
+
+            // AR: Moment Checks in LY Direction
 
             As1Fsd = 0;
             var xx = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.LX / 2;
@@ -1409,7 +1420,11 @@ namespace ColumnDesignCalc
             f.Expression.Add(@"M_{yR,fi} = " + Math.Round(My) + " kN.m");
             f.Expression.Add(@"M_{yd,fi} = " + Math.Round(col.FireLoad.MEdy) + "kN.m");
 
-            bool res = (NRfi > col.FireLoad.P && Mx > col.FireLoad.MEdx && My > col.FireLoad.MEdy);
+
+            // AR: Simple Check of individual force components against their respective resistances.
+            // No consideration of the interaction forces between axial and flexural forces
+
+            bool res = (NRfi > col.FireLoad.P && Mx > col.FireLoad.MEdx && My > col.FireLoad.MEdy); // Want this Output
 
             f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
             f.Conclusion = res ? "PASS" : "FAIL";
