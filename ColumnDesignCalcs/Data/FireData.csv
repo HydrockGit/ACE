@@ -1,4 +1,5 @@
 ﻿R,mu,minDimension,axisDistance,sidesExposed
+5,0.2,200,25,MoreThanOneSide
 30,0.2,200,25,MoreThanOneSide
 30,0.5,200,25,MoreThanOneSide
 30,0.7,200,32,MoreThanOneSide
@@ -25,6 +26,7 @@
 180,0.7,450,70,MoreThanOneSide
 240,0.2,350,61,MoreThanOneSide
 240,0.5,350,75,MoreThanOneSide
+5,0.7,155,25,OneSide
 30,0.7,155,25,OneSide
 60,0.7,155,25,OneSide
 90,0.7,155,25,OneSide

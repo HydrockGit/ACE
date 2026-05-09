@@ -136,7 +136,7 @@ namespace ColumnDesignCalc
             NRebarX = inputValues.CreateCalcSelectionList("NRebarX", "3", new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" });
             NRebarY = inputValues.CreateCalcSelectionList("NRebarY", "3", new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" });
             R = inputValues.CreateCalcSelectionList("R", "120", new List<string> { "60", "90", "120", "150", "180", "240" });
-            FireDesignMethod = inputValues.CreateCalcSelectionList("Fire design method", "Table", new List<string> { "Table", "Isotherm 500", "Zone method", "Advanced" });
+            FireDesignMethod = inputValues.CreateCalcSelectionList("Fire design method", "Table", new List<string> { "Table", "Isotherm 500", "Zone method", "Advanced", "All Methods" });
 
             // Outputs
             Nd = outputValues.CreateDoubleCalcValue("Nd", "N_d", "kN", 0);
@@ -1170,6 +1170,10 @@ namespace ColumnDesignCalc
                     f1.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
                     f1.Conclusion = res ? "PASS" : "FAIL";
                     break;
+
+                case (FDesignMethod.All_Methods):
+                    res = RunAllFireMethods(col, ref f1);
+                    break;
             }
 
             Expressions.Insert(0, f1);
@@ -1225,6 +1229,19 @@ namespace ColumnDesignCalc
             double kctm = concreteData.First(c => c.Temp == col.getTemp(new MWPoint2D(0, 0))).k;
             double az = w * (1 - Math.Pow(kcm / kctm, 1.3));
 
+            // Fire min-eccentricity applied to fire-reduced section — EN 1992-1-1 Cl 6.1(4)
+            double rLX_zone = col.LX - 2 * az;
+            double rLY_zone = col.LY - 2 * az;
+            if (col.FireLoad.MxTop != 0 || col.FireLoad.MxBot != 0 || col.FireLoad.MyTop != 0 || col.FireLoad.MyBot != 0)
+            {
+                double eMinFiX = Math.Max(rLX_zone / 30.0, 20.0);
+                double eMinFiY = Math.Max(rLY_zone / 30.0, 20.0);
+                double M02xFi = Math.Max(Math.Abs(col.FireLoad.MxTop), Math.Abs(col.FireLoad.MxBot));
+                double M02yFi = Math.Max(Math.Abs(col.FireLoad.MyTop), Math.Abs(col.FireLoad.MyBot));
+                col.FireLoad.MEdx = Math.Round(Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3), 1);
+                col.FireLoad.MEdy = Math.Round(Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3), 1);
+            }
+
             // Build 3D fire failure surface for the az-reduced section and check demand point
             BuildFireDiagramFromComposites(col, BuildZoneComposites(col, az));
             col.GetFireUtilisation();
@@ -1240,7 +1257,9 @@ namespace ColumnDesignCalc
                 f.Expression.Add(@"k_{c,m} = " + Math.Round(kcm, 3));
                 f.Expression.Add(@"k_{c}(T_M) = " + Math.Round(kctm, 3));
                 f.Expression.Add(@"a_z = " + Math.Round(az) + " mm");
-                f.Expression.Add(@"Reduced section: " + Math.Round(col.LX - 2 * az) + " \times " + Math.Round(col.LY - 2 * az) + " mm");
+                f.Expression.Add(@"Reduced section: " + Math.Round(rLX_zone) + " \times " + Math.Round(rLY_zone) + " mm");
+                f.Expression.Add(@"e_{min,fi,x} = max(" + Math.Round(rLX_zone / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLX_zone / 30.0, 20.0), 1) + " mm");
+                f.Expression.Add(@"e_{min,fi,y} = max(" + Math.Round(rLY_zone / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLY_zone / 30.0, 20.0), 1) + " mm");
                 f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
                 f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
                 f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
@@ -1294,6 +1313,20 @@ namespace ColumnDesignCalc
             double dX = Math.Min(Math.Abs(minX - col.LX / 2), Math.Abs(maxX - col.LX / 2));
             double dY = Math.Min(Math.Abs(minY - col.LY / 2), Math.Abs(maxY - col.LY / 2));
 
+            // Fire min-eccentricity applied to fire-reduced section — EN 1992-1-1 Cl 6.1(4)
+            // Recompute from raw fire moments (MxTop/MxBot) rather than ambient-min-ecc-corrected MEdx
+            double rLX_iso = col.LX - 2 * dX;
+            double rLY_iso = col.LY - 2 * dY;
+            if (col.FireLoad.MxTop != 0 || col.FireLoad.MxBot != 0 || col.FireLoad.MyTop != 0 || col.FireLoad.MyBot != 0)
+            {
+                double eMinFiX = Math.Max(rLX_iso / 30.0, 20.0);
+                double eMinFiY = Math.Max(rLY_iso / 30.0, 20.0);
+                double M02xFi = Math.Max(Math.Abs(col.FireLoad.MxTop), Math.Abs(col.FireLoad.MxBot));
+                double M02yFi = Math.Max(Math.Abs(col.FireLoad.MyTop), Math.Abs(col.FireLoad.MyBot));
+                col.FireLoad.MEdx = Math.Round(Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3), 1);
+                col.FireLoad.MEdy = Math.Round(Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3), 1);
+            }
+
             // Build 3D fire failure surface for the reduced section and check demand point
             BuildFireDiagramFromComposites(col, BuildIso500Composites(col, dX, dY));
             col.GetFireUtilisation();
@@ -1306,7 +1339,9 @@ namespace ColumnDesignCalc
             f.Expression.Add(@"Isotherm 500");
             f.Expression.Add(@"d_x = " + Math.Round(dX) + " mm");
             f.Expression.Add(@"d_y = " + Math.Round(dY) + " mm");
-            f.Expression.Add(@"Reduced section: " + Math.Round(col.LX - 2 * dX) + " \times " + Math.Round(col.LY - 2 * dY) + " mm");
+            f.Expression.Add(@"Reduced section: " + Math.Round(rLX_iso) + " \times " + Math.Round(rLY_iso) + " mm");
+            f.Expression.Add(@"e_{min,fi,x} = max(" + Math.Round(rLX_iso / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLX_iso / 30.0, 20.0), 1) + " mm");
+            f.Expression.Add(@"e_{min,fi,y} = max(" + Math.Round(rLY_iso / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLY_iso / 30.0, 20.0), 1) + " mm");
             f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
             f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
             f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
@@ -1406,6 +1441,82 @@ namespace ColumnDesignCalc
             if (Column.fireDiagramFaces.Count == 0) UpdateFireID();
             Column.GetFireUtilisation();
             return Column.CheckIsInsideFireID();
+        }
+
+        // Runs all four fire methods in sequence, inserts each method's full narrative
+        // into Expressions, and sets f1 to a summary header.
+        // Returns true only if all applicable methods pass.
+        private bool RunAllFireMethods(Column col, ref Formula f1)
+        {
+            // Save fire load moments before any Phase 2 per-method correction
+            double prePhaseTwoMEdx = col.FireLoad.MEdx;
+            double prePhaseTwoMEdy = col.FireLoad.MEdy;
+
+            bool allPass = true;
+            double worstUtil = -1;
+
+            // --- Table ---
+            var tableFormula = new Formula();
+            tableFormula.Narrative = "Method A — Tabulated data";
+            tableFormula.Expression = new List<string>();
+            tableFormula.Ref = "EN1992-1-2 5.3.2.";
+            bool tablePass = CheckFireDesignTable(ref tableFormula);
+            if (!tablePass) allPass = false;
+
+            // --- Isotherm 500 ---
+            col.FireLoad.MEdx = prePhaseTwoMEdx;
+            col.FireLoad.MEdy = prePhaseTwoMEdy;
+            var (isoPass, isoFormula) = CheckFireIsotherm500();
+            double isoUtil = col.Util3D_Fire;
+            if (!isoPass) allPass = false;
+            if (isoUtil > worstUtil) worstUtil = isoUtil;
+
+            // --- Zone Method ---
+            col.FireLoad.MEdx = prePhaseTwoMEdx;
+            col.FireLoad.MEdy = prePhaseTwoMEdy;
+            var (zonePass, zoneFormula) = CheckFireZoneMethod();
+            double zoneUtil = col.Util3D_Fire;
+            if (!zonePass) allPass = false;
+            if (zoneUtil > worstUtil) worstUtil = zoneUtil;
+
+            // --- Advanced ---
+            // Clear diagram so UpdateAdvancedFireCheck rebuilds from scratch (not Zone's diagram)
+            col.fireDiagramFaces.Clear();
+            col.fireDiagramVertices.Clear();
+            col.FireLoad.MEdx = prePhaseTwoMEdx;
+            col.FireLoad.MEdy = prePhaseTwoMEdy;
+            bool advPass = UpdateAdvancedFireCheck();
+            double advUtil = col.Util3D_Fire;
+            if (!advPass) allPass = false;
+            if (advUtil > worstUtil) worstUtil = advUtil;
+            var advFormula = new Formula();
+            advFormula.Narrative = "Advanced Method";
+            advFormula.Ref = "MAGMA WORKS FIRE DESIGN";
+            advFormula.Expression = new List<string>() { "AdvancedMethod" };
+            advFormula.Status = advPass ? CalcStatus.PASS : CalcStatus.FAIL;
+            advFormula.Conclusion = advPass ? "PASS" : "FAIL";
+
+            // Insert in reverse order so final Expressions order is Table → Iso500 → Zone → Advanced
+            // (each Insert(0, ...) shifts existing entries down)
+            Expressions.Insert(0, advFormula);
+            Expressions.Insert(0, zoneFormula);
+            Expressions.Insert(0, isoFormula);
+            Expressions.Insert(0, tableFormula);
+
+            // Leave fireDiagramFaces from Advanced (most detailed) for the 2D UI maps
+            col.Util3D_Fire = worstUtil;
+
+            f1.Narrative = "All Fire Methods — Summary";
+            f1.Ref = "EN1992-1-2";
+            f1.Expression = new List<string>();
+            f1.Expression.Add("Table: " + (tablePass ? "PASS" : "FAIL"));
+            f1.Expression.Add("Isotherm 500: " + (isoPass ? "PASS" : "FAIL") + (isoUtil >= 0 ? " — Util = " + Math.Round(isoUtil * 100, 1) + "%" : ""));
+            f1.Expression.Add("Zone Method: " + (zonePass ? "PASS" : "FAIL") + (zoneUtil >= 0 ? " — Util = " + Math.Round(zoneUtil * 100, 1) + "%" : ""));
+            f1.Expression.Add("Advanced: " + (advPass ? "PASS" : "FAIL") + (advUtil >= 0 ? " — Util = " + Math.Round(advUtil * 100, 1) + "%" : ""));
+            f1.Status = allPass ? CalcStatus.PASS : CalcStatus.FAIL;
+            f1.Conclusion = allPass ? "All methods PASS" : "One or more methods FAIL";
+
+            return allPass;
         }
 
         public bool CheckFireDesignTable(bool allLoads = false)

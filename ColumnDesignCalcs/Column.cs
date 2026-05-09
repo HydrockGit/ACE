@@ -14,7 +14,7 @@ using System.IO;
 namespace ColumnDesignCalc
 {
     public enum GeoShape { Rectangular, Circular, Polygonal, LShaped, TShaped, CustomShape }
-    public enum FDesignMethod { Table, Isotherm_500, Zone_Method, Advanced }
+    public enum FDesignMethod { Table, Isotherm_500, Zone_Method, Advanced, All_Methods }
     public enum FireExposition { OneSide, MoreThanOneSide };
     public enum AggregateType { Siliceous, Calcareous };
 

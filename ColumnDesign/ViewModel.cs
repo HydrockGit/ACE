@@ -170,7 +170,7 @@ namespace ColumnDesign
         public List<int> BarDiameters { get; set; } = new List<int> { 10, 12, 16, 20, 25, 32, 40 };
         public List<int> LinkDiameters { get; set; } = new List<int> { 10, 12, 16, 20, 25, 32, 40 };
 
-        public List<int> FireResistances { get; set; } = new List<int> { 30, 60, 90, 120, 180, 240 };
+        public List<int> FireResistances { get; set; } = new List<int> {5, 30, 60, 90, 120, 180, 240 };
         List<string> fireDesignMethods = Enum.GetNames(typeof(FDesignMethod)).ToList(); 
         public List<string> FireDesignMethods
         {

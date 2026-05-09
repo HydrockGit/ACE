@@ -55,7 +55,7 @@ namespace ColumnDesignCalc
             double dx = lx / 2 / (NX - 1);
             double dy = ly / 2 / (NY - 1);
 
-            double[] fireResistances = new double[] { 30, 60, 90, 120, 180, 240 };
+            double[] fireResistances = new double[] { 5, 30, 60, 90, 120, 180, 240 };
 
             Lx = lx / 2;
             Ly = ly / 2;
@@ -141,7 +141,7 @@ namespace ColumnDesignCalc
             int nx = Convert.ToInt32(hx / dx);
             int ny = Convert.ToInt32(hy / dy);
 
-            double[] fireResistances = new double[] { 30, 60, 90, 120, 180, 240 };
+            double[] fireResistances = new double[] { 5, 30, 60, 90, 120, 180, 240 };
 
             Lx = Hx;
             Ly = Hy;
@@ -247,7 +247,7 @@ namespace ColumnDesignCalc
             int nx = Convert.ToInt32(hx / dx);
             int ny = Convert.ToInt32(hy / dy);
 
-            double[] fireResistances = new double[] { 30, 60, 90, 120, 180, 240 };
+            double[] fireResistances = new double[] { 5, 30, 60, 90, 120, 180, 240 };
 
             Lx = Hx;
             Ly = Hy;
@@ -360,7 +360,7 @@ namespace ColumnDesignCalc
             int n4x = Convert.ToInt32(d4x / dx);
             int n4y = Convert.ToInt32(d4y / dy);
 
-            double[] fireResistances = new double[] { 30, 60, 90, 120, 180, 240 };
+            double[] fireResistances = new double[] { 5, 30, 60, 90, 120, 180, 240 };
 
             Lx = cLx;
             Ly = cLy;
