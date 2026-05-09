@@ -49,6 +49,7 @@ namespace ColumnDesign
                     calc.UpdateCalc();
                     Generate2DIDs(c);
                     calc.AddInteractionDiagrams();
+                    calc.AddFireInteractionDiagrams();
                     calcs.Add(calc);
                     //progress.Report(new WordReportProgress()
                     //{
@@ -71,6 +72,7 @@ namespace ColumnDesign
                         calc.UpdateCalc();
                         Generate2DIDs(c);
                         calc.AddInteractionDiagrams();
+                    calc.AddFireInteractionDiagrams();
                         calcs.Add(calc);
                         //progress.Report(new WordReportProgress()
                         //{

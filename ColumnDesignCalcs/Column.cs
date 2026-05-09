@@ -153,6 +153,9 @@ namespace ColumnDesignCalc
         public double UtilMy { get; set; } = 0;
         public double Util3D { get; set; } = 0;
         public double Util3D_Fire { get; set; } = -1;
+        public double UtilMx_Fire { get; set; } = -1;
+        public double UtilMy_Fire { get; set; } = -1;
+        public double UtilP_Fire  { get; set; } = -1;
 
         const double concreteVolMass = 2.5e3;
         const double steelVolMass = 7.5e3;
@@ -1499,22 +1502,30 @@ namespace ColumnDesignCalc
             Util3D = (Util[6] != bigN || Util[7] != bigN) ? Math.Round(Math.Min(Util[6], Util[7]), 1) : -1;
         }
 
-        // Ray-cast from origin through the fire demand point to find utilisation against the fire failure surface.
-        // Returns Util3D_Fire as a fraction (0–1+); multiply by 100 for percentage display.
+        // Ray-cast from origin through the fire demand point (3D) and along each axis (per-axis)
+        // against the fire failure surface. Util3D_Fire is a fraction (0–1+); per-axis values are percentages.
         public void GetFireUtilisation()
         {
             Util3D_Fire = -1;
+            UtilMx_Fire = UtilMy_Fire = UtilP_Fire = -1;
             if (fireDiagramFaces == null || fireDiagramFaces.Count == 0) return;
             if (FireLoad == null) return;
 
             double bigN = 1E6;
             MWPoint3D p0 = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy, -FireLoad.P);
+
+            MWPoint3D pMX_pos = new MWPoint3D(FireLoad.MEdx + 10e5, FireLoad.MEdy, -FireLoad.P);
+            MWPoint3D pMX_neg = new MWPoint3D(FireLoad.MEdx - 10e5, FireLoad.MEdy, -FireLoad.P);
+            MWPoint3D pMY_pos = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy + 10e5, -FireLoad.P);
+            MWPoint3D pMY_neg = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy - 10e5, -FireLoad.P);
+            MWPoint3D pP_pos  = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy, -FireLoad.P - 10e5);
+            MWPoint3D pP_neg  = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy, -FireLoad.P + 10e5);
             MWPoint3D p3D_pos = new MWPoint3D(1e5 * FireLoad.MEdx, 1e5 * FireLoad.MEdy, -1e5 * FireLoad.P);
             MWPoint3D p3D_neg = new MWPoint3D(-1e5 * FireLoad.MEdx, -1e5 * FireLoad.MEdy, 1e5 * FireLoad.P);
 
-            MWPoint3D[] points = new MWPoint3D[] { p3D_pos, p3D_neg };
-            double[] interDist = new double[] { bigN, bigN };
-            double[] util = new double[] { bigN, bigN };
+            MWPoint3D[] points = new MWPoint3D[] { pMX_pos, pMX_neg, pMY_pos, pMY_neg, pP_pos, pP_neg, p3D_pos, p3D_neg };
+            double[] interDist = new double[] { bigN, bigN, bigN, bigN, bigN, bigN, bigN, bigN };
+            double[] util      = new double[] { bigN, bigN, bigN, bigN, bigN, bigN, bigN, bigN };
 
             for (int i = 0; i < fireDiagramFaces.Count; i++)
             {
@@ -1539,16 +1550,28 @@ namespace ColumnDesignCalc
                             if (inter < interDist[j])
                             {
                                 interDist[j] = inter;
-                                double dist0 = Points.Distance3D(new MWPoint3D(0, 0, 0), p0);
-                                double dist1 = Points.Distance3D(new MWPoint3D(0, 0, 0), pInter);
-                                util[j] = Math.Abs(dist0 / dist1);
+                                if (j == 0 || j == 1)
+                                    util[j] = Math.Abs(p0.X / pInter.X) * 100;
+                                else if (j == 2 || j == 3)
+                                    util[j] = Math.Abs(p0.Y / pInter.Y) * 100;
+                                else if (j == 4 || j == 5)
+                                    util[j] = Math.Abs(p0.Z / pInter.Z) * 100;
+                                else
+                                {
+                                    double dist0 = Points.Distance3D(new MWPoint3D(0, 0, 0), p0);
+                                    double dist1 = Points.Distance3D(new MWPoint3D(0, 0, 0), pInter);
+                                    util[j] = Math.Abs(dist0 / dist1);
+                                }
                             }
                         }
                     }
                 }
             }
 
-            Util3D_Fire = (util[0] != bigN || util[1] != bigN) ? Math.Min(util[0], util[1]) : -1;
+            UtilMx_Fire = (util[0] != bigN || util[1] != bigN) ? Math.Round(Math.Min(util[0], util[1]), 1) : -1;
+            UtilMy_Fire = (util[2] != bigN || util[3] != bigN) ? Math.Round(Math.Min(util[2], util[3]), 1) : -1;
+            UtilP_Fire  = (util[4] != bigN || util[5] != bigN) ? Math.Round(Math.Min(util[4], util[5]), 1) : -1;
+            Util3D_Fire = (util[6] != bigN || util[7] != bigN) ? Math.Min(util[6], util[7]) : -1;
         }
 
         /// <summary>

@@ -1,15 +1,15 @@
-﻿using CalcCore;
-using InteractionDiagram3D;
-using MWGeometry;
-using netDxf;
-using StructuralDrawing2D;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
+using CalcCore;
+using InteractionDiagram3D;
+using MWGeometry;
+using netDxf;
+using StructuralDrawing2D;
 
 namespace ColumnDesignCalc
 {
@@ -69,17 +69,12 @@ namespace ColumnDesignCalc
         CalcDouble ConcreteCarbon;
         CalcDouble RebarCarbon;
         CalcDouble TotalCarbon;
-        
+
         public List<Formula> Expressions { get; set; }
-        public List<Concrete> ConcreteGrades { get; set; } = new List<Concrete>()
-        {
-            new Concrete("Custom",50,37),
-        };
-        public List<Steel> SteelGrades { get; set; } = new List<Steel>()
-        {
-            new Steel("500B",500),
-            new Steel("Custom",415)
-        };
+        public List<Concrete> ConcreteGrades { get; set; } =
+            new List<Concrete>() { new Concrete("Custom", 50, 37) };
+        public List<Steel> SteelGrades { get; set; } =
+            new List<Steel>() { new Steel("500B", 500), new Steel("Custom", 415) };
         public List<int> BarDiameters = new List<int>();
         public List<int> LinkDiameters = new List<int>();
         public List<int> NRebars = new List<int>();
@@ -89,18 +84,25 @@ namespace ColumnDesignCalc
         List<FireData> fireTable = new List<FireData>();
         List<ConcreteData> concreteData = new List<ConcreteData>();
         List<SteelData> steelData = new List<SteelData>();
+
+        // Cached interaction diagram bitmaps — populated by Get2DIDPictures(), used by AddFireInteractionDiagrams()
+        private List<SkiaSharp.SKBitmap> _idBitmapCache;
+
         // Constants for calculations
         const double gs = 1.15;
         const double gc = 1.5;
         const double acc = 0.85;
         const double concreteVolMass = 2.5e3;
         const double steelVolMass = 7.5e3;
+
         // Carbon and costs
         public Dictionary<double, double> CarbonData = new Dictionary<double, double>();
         public Dictionary<double, double[]> SteelCosts = new Dictionary<double, double[]>();
         public Dictionary<double, double[]> ConcreteCosts = new Dictionary<double, double[]>();
 
-        public string DataPath = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + "/Magma Works/Scaffold/Data/";
+        public string DataPath =
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)
+            + "/Magma Works/Scaffold/Data/";
 
         public bool UpdateCol = true;
 
@@ -117,8 +119,16 @@ namespace ColumnDesignCalc
             Angle = inputValues.CreateDoubleCalcValue("Angle", @"\alpha", @"\deg", 0);
 
             // Material
-            ConcreteGrade = inputValues.CreateCalcSelectionList("Concrete grade", "40/50", ConcreteGrades.Select(c => c.Name).ToList());
-            SteelGrade = inputValues.CreateCalcSelectionList("Steel grade", "500B", SteelGrades.Select(c => c.Name).ToList());
+            ConcreteGrade = inputValues.CreateCalcSelectionList(
+                "Concrete grade",
+                "40/50",
+                ConcreteGrades.Select(c => c.Name).ToList()
+            );
+            SteelGrade = inputValues.CreateCalcSelectionList(
+                "Steel grade",
+                "500B",
+                SteelGrades.Select(c => c.Name).ToList()
+            );
             MaxAggSize = inputValues.CreateDoubleCalcValue("Max agg. size", "Ag", "mm", 20);
 
             // Loads
@@ -129,14 +139,50 @@ namespace ColumnDesignCalc
             P = inputValues.CreateDoubleCalcValue("AxialLoad", "P", "kN", 500);
 
             //Design
-            EffectiveLength = inputValues.CreateDoubleCalcValue("Effective length", "L_{eff}", "", 0.7);
+            EffectiveLength = inputValues.CreateDoubleCalcValue(
+                "Effective length",
+                "L_{eff}",
+                "",
+                0.7
+            );
             CoverToLinks = inputValues.CreateDoubleCalcValue("Cover to links", "c", "mm", 40);
-            BarDiameter = inputValues.CreateCalcSelectionList("Bar diameter", "16", new List<string> { "10", "12", "16", "20", "25", "32", "40" });
-            LinkDiameter = inputValues.CreateCalcSelectionList("Link diameter", "10", new List<string> { "10", "12", "16", "20", "25", "32", "40" });
-            NRebarX = inputValues.CreateCalcSelectionList("NRebarX", "3", new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            NRebarY = inputValues.CreateCalcSelectionList("NRebarY", "3", new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" });
-            R = inputValues.CreateCalcSelectionList("R", "120", new List<string> { "60", "90", "120", "150", "180", "240" });
-            FireDesignMethod = inputValues.CreateCalcSelectionList("Fire design method", "Table", new List<string> { "Table", "Isotherm 500", "Zone method", "Advanced", "All Methods" });
+            BarDiameter = inputValues.CreateCalcSelectionList(
+                "Bar diameter",
+                "16",
+                new List<string> { "10", "12", "16", "20", "25", "32", "40" }
+            );
+            LinkDiameter = inputValues.CreateCalcSelectionList(
+                "Link diameter",
+                "10",
+                new List<string> { "10", "12", "16", "20", "25", "32", "40" }
+            );
+            NRebarX = inputValues.CreateCalcSelectionList(
+                "NRebarX",
+                "3",
+                new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" }
+            );
+            NRebarY = inputValues.CreateCalcSelectionList(
+                "NRebarY",
+                "3",
+                new List<string> { "2", "3", "4", "5", "6", "7", "8", "9", "10" }
+            );
+            R = inputValues.CreateCalcSelectionList(
+                "R",
+                "120",
+                new List<string> { "60", "90", "120", "150", "180", "240" }
+            );
+            FireDesignMethod = inputValues.CreateCalcSelectionList(
+                "Fire design method",
+                "Table",
+                new List<string>
+                {
+                    "Table",
+                    "Isotherm 500",
+                    "Zone method",
+                    "Advanced",
+                    "All Methods",
+                }
+            );
 
             // Outputs
             Nd = outputValues.CreateDoubleCalcValue("Nd", "N_d", "kN", 0);
@@ -151,9 +197,24 @@ namespace ColumnDesignCalc
             CapacityCheckO = outputValues.CreateDoubleCalcValue("Capacity Util", "", "", 0);
             CapacityCheckO_Fire = outputValues.CreateDoubleCalcValue("Fire Util", "", "%", 0);
 
-            ConcreteCarbon = outputValues.CreateDoubleCalcValue("Concrete carbon", "", @"kg\text{ } CO_2", 0);
-            RebarCarbon = outputValues.CreateDoubleCalcValue("Rebar carbon", "", @"kg\text{ } CO_2", 0);
-            TotalCarbon = outputValues.CreateDoubleCalcValue("Total carbon", "", @"kg\text{ } CO_2", 0);
+            ConcreteCarbon = outputValues.CreateDoubleCalcValue(
+                "Concrete carbon",
+                "",
+                @"kg\text{ } CO_2",
+                0
+            );
+            RebarCarbon = outputValues.CreateDoubleCalcValue(
+                "Rebar carbon",
+                "",
+                @"kg\text{ } CO_2",
+                0
+            );
+            TotalCarbon = outputValues.CreateDoubleCalcValue(
+                "Total carbon",
+                "",
+                @"kg\text{ } CO_2",
+                0
+            );
 
             BarDiameters = new List<int> { 10, 12, 16, 20, 25, 32, 40 };
             LinkDiameters = new List<int> { 10, 12, 16, 20, 25, 32, 40 };
@@ -161,7 +222,6 @@ namespace ColumnDesignCalc
             FireResistances = new List<int> { 60, 90, 120, 150, 180, 240 };
 
             UpdateCalc();
-
         }
 
         public Calculations(Column c)
@@ -173,7 +233,7 @@ namespace ColumnDesignCalc
         {
             // Geometry
             InstanceName = Column.Name;
-            switch(Column.Shape)
+            switch (Column.Shape)
             {
                 case (GeoShape.Rectangular):
                     Lx.Value = Column.LX;
@@ -217,7 +277,7 @@ namespace ColumnDesignCalc
             //Design
             EffectiveLength.Value = Column.EffectiveLength;
             CoverToLinks.Value = Column.CoverToLinks;
-            FireDesignMethod.ValueAsString = Column.FireDesignMethod.ToString().Replace("_"," ");
+            FireDesignMethod.ValueAsString = Column.FireDesignMethod.ToString().Replace("_", " ");
             R.ValueAsString = Column.R.ToString();
 
             // Outputs
@@ -235,7 +295,6 @@ namespace ColumnDesignCalc
             ConcreteCarbon.Value = carb[0];
             RebarCarbon.Value = carb[1];
             TotalCarbon.Value = carb[2];
-
         }
 
         public void InitExpressions()
@@ -251,7 +310,7 @@ namespace ColumnDesignCalc
             Console.WriteLine("Expressions initialized");
             Console.WriteLine(ConcreteGrades.Count);
             // Import Scaffold data
-            if(UpdateCol)
+            if (UpdateCol)
             {
                 Column = new Column()
                 {
@@ -259,13 +318,19 @@ namespace ColumnDesignCalc
                     LY = Ly.Value,
                     Length = Length.Value,
                     Angle = Angle.Value,
-                    ConcreteGrade = ConcreteGrades.First(c => c.Name == ConcreteGrade.ValueAsString),
+                    ConcreteGrade = ConcreteGrades.First(c =>
+                        c.Name == ConcreteGrade.ValueAsString
+                    ),
                     SteelGrade = SteelGrades.First(c => c.Name == SteelGrade.ValueAsString),
                     MaxAggSize = MaxAggSize.Value,
                     EffectiveLength = EffectiveLength.Value,
                     CoverToLinks = CoverToLinks.Value,
-                    BarDiameter = BarDiameters.First(b => b == Convert.ToInt32(BarDiameter.ValueAsString)),
-                    LinkDiameter = BarDiameters.First(b => b == Convert.ToInt32(LinkDiameter.ValueAsString)),
+                    BarDiameter = BarDiameters.First(b =>
+                        b == Convert.ToInt32(BarDiameter.ValueAsString)
+                    ),
+                    LinkDiameter = BarDiameters.First(b =>
+                        b == Convert.ToInt32(LinkDiameter.ValueAsString)
+                    ),
                     NRebarX = NRebars.First(n => n == Convert.ToInt32(NRebarX.ValueAsString)),
                     NRebarY = NRebars.First(n => n == Convert.ToInt32(NRebarY.ValueAsString)),
                     R = FireResistances.First(f => f == Convert.ToInt32(R.ValueAsString)),
@@ -288,7 +353,6 @@ namespace ColumnDesignCalc
                     },
                 };
             }
-            
 
             if (Lx.Value > 0 && Ly.Value > 0)
             {
@@ -305,15 +369,17 @@ namespace ColumnDesignCalc
                 GetLinkSpacing();
                 AddInteractionDiagramFormulae();
 
-                MinMaxSteelCheck.Status = MinMaxSteelCheck.Value ? CalcStatus.PASS : CalcStatus.FAIL;
+                MinMaxSteelCheck.Status = MinMaxSteelCheck.Value
+                    ? CalcStatus.PASS
+                    : CalcStatus.FAIL;
                 FireCheck.Status = FireCheck.Value ? CalcStatus.PASS : CalcStatus.FAIL;
                 SpacingCheck.Status = SpacingCheck.Value ? CalcStatus.PASS : CalcStatus.FAIL;
                 CapacityCheck.Status = CapacityCheck.Value ? CalcStatus.PASS : CalcStatus.FAIL;
 
                 Column.GetUtilisation();
                 CapacityCheckO.Value = Column.Util3D;
-                CapacityCheckO_Fire.Value = Column.Util3D_Fire >= 0 ? Math.Round(Column.Util3D_Fire * 100, 1) : -1;
-
+                CapacityCheckO_Fire.Value =
+                    Column.Util3D_Fire >= 0 ? Math.Round(Column.Util3D_Fire * 100, 1) : -1;
             }
         }
 
@@ -324,14 +390,19 @@ namespace ColumnDesignCalc
                 20 * Column.BarDiameter,
                 400,
                 Column.LX,
-                Column.LY
+                Column.LY,
             };
             Column.LinkSpacing = spacings.Min();
 
             Formula f = new Formula();
             f.Narrative = "Link spacing";
-            f.AddExpression(@"s_{link} = min(20\times \phi_{rebar}, L_x, L_y, 400) = "+Math.Round(Column.LinkSpacing,0)+" mm");
-            f.Narrative = @"Link spacing
+            f.AddExpression(
+                @"s_{link} = min(20\times \phi_{rebar}, L_x, L_y, 400) = "
+                    + Math.Round(Column.LinkSpacing, 0)
+                    + " mm"
+            );
+            f.Narrative =
+                @"Link spacing
             Please note : The maximum spacing required should be reduced by a factor 0.6:
             (i) in sections within a distance equal to the larger dimensions of the column cross-section
             above or below a beam or slab;
@@ -348,23 +419,38 @@ namespace ColumnDesignCalc
             f.AddExpression(@"S_i = \text{ region occupied by material } i");
             f.AddExpression(@"\sigma_t^i = \text{ tension strength of material } i");
             f.AddExpression(@"\sigma_c^i = \text{ compression strength of material } i");
-            f.AddExpression(@"u_z(x,y) = \delta - y\chi_x - x\chi_y \text{  }\forall (x,y) \in \cup_i S_i");
-            f.AddExpression(@"S_{i}^{+} = S_i \cap \left\{ \delta - y\chi_x - x\chi_y > 0 \right\}");
-            f.AddExpression(@"S_{i}^{-} = S_i \cap \left\{ \delta - y\chi_x - x\chi_y < 0 \right\}");
+            f.AddExpression(
+                @"u_z(x,y) = \delta - y\chi_x - x\chi_y \text{  }\forall (x,y) \in \cup_i S_i"
+            );
+            f.AddExpression(
+                @"S_{i}^{+} = S_i \cap \left\{ \delta - y\chi_x - x\chi_y > 0 \right\}"
+            );
+            f.AddExpression(
+                @"S_{i}^{-} = S_i \cap \left\{ \delta - y\chi_x - x\chi_y < 0 \right\}"
+            );
             f.AddExpression(@"G_u = \text{ interaction diagram of } (N,M_x,M_y)");
-            f.AddExpression(@"(N,M_x,M_y) \in G_u \Leftrightarrow \exists (\delta, \chi_x, \chi_y) \text{ such that }");
-            f.AddExpression(@"N = \sum_i \left(\int_{S_i^+} \sigma_t^i dS - \int_{S_i^-}\sigma_c^i dS\right)");
-            f.AddExpression(@"M_x = \sum_i \left(\int_{S_i^-} y\sigma_c^i dS - \int_{S_i^+} y\sigma_t^i dS\right)");
-            f.AddExpression(@"M_y = \sum_i \left(\int_{S_i^-} x\sigma_c^i dS - \int_{S_i^+} x\sigma_t^i dS\right)");
+            f.AddExpression(
+                @"(N,M_x,M_y) \in G_u \Leftrightarrow \exists (\delta, \chi_x, \chi_y) \text{ such that }"
+            );
+            f.AddExpression(
+                @"N = \sum_i \left(\int_{S_i^+} \sigma_t^i dS - \int_{S_i^-}\sigma_c^i dS\right)"
+            );
+            f.AddExpression(
+                @"M_x = \sum_i \left(\int_{S_i^-} y\sigma_c^i dS - \int_{S_i^+} y\sigma_t^i dS\right)"
+            );
+            f.AddExpression(
+                @"M_y = \sum_i \left(\int_{S_i^-} x\sigma_c^i dS - \int_{S_i^+} x\sigma_t^i dS\right)"
+            );
 
             Expressions.Add(f);
-
         }
 
         public void AddInteractionDiagrams()
         {
             var plots = Get2DIDPictures().ToList();
-            int i = Expressions.IndexOf(Expressions.First(f => f.Narrative == "3D interaction diagram definition"));
+            int i = Expressions.IndexOf(
+                Expressions.First(f => f.Narrative == "3D interaction diagram definition")
+            );
             foreach (var f in plots)
             {
                 Expressions.Insert(i, f);
@@ -372,41 +458,55 @@ namespace ColumnDesignCalc
             }
         }
 
-        public IEnumerable<Formula> Get2DIDPictures()
+        public List<Formula> Get2DIDPictures()
         {
+            _idBitmapCache = new List<SkiaSharp.SKBitmap>();
+            var result = new List<Formula>();
             string path = Path.GetTempPath();
             string[] filenames = new string[] { "MxMy.tmp", "MxN.tmp", "MyN.tmp" };
 
-            foreach(var name in filenames)
+            foreach (var name in filenames)
             {
                 var filepath = path + name;
-                if (File.Exists(filepath))
-                {
-                    Formula f = new Formula();
+                if (!File.Exists(filepath))
+                    continue;
 
-                    byte[] arr = File.ReadAllBytes(filepath);
-                    SkiaSharp.SKBitmap pic = SkiaSharp.SKBitmap.Decode(arr);
-                    //SkiaSharp.SKImageInfo info = new SkiaSharp.SKImageInfo(3000, 3000);
-                    //pic = pic.Resize(info, SkiaSharp.SKFilterQuality.High);
-                    Console.WriteLine("width = {0}", pic.Width);
-
-                    f.AddImage(pic);
-                    File.Delete(filepath);
-
-                    //var keyImage = new SkiaSharp.SKBitmap(3000, 3000);
-                    //using (SkiaSharp.SKCanvas canvas = new SkiaSharp.SKCanvas(keyImage))
-                    //{
-                    //    var paintText = new SkiaSharp.SKPaint { TextSize = 250, TextAlign = SkiaSharp.SKTextAlign.Left };
-                    //    var paint = new SkiaSharp.SKPaint { StrokeWidth = 15, Color = SkiaSharp.SKColors.Red };
-                    //    canvas.DrawLine(0, 0, 3000, 3000, paint);
-                    //    canvas.DrawText("TEST TEXT", 250, 35, paintText);
-
-                    //}
-                    //f.AddImage(keyImage);
-                    yield return f;
-                }
+                Formula f = new Formula();
+                byte[] arr = File.ReadAllBytes(filepath);
+                SkiaSharp.SKBitmap pic = SkiaSharp.SKBitmap.Decode(arr);
+                Console.WriteLine("width = {0}", pic.Width);
+                _idBitmapCache.Add(pic);
+                f.AddImage(pic);
+                File.Delete(filepath);
+                result.Add(f);
             }
 
+            return result;
+        }
+
+        public void AddFireInteractionDiagrams()
+        {
+            if (Column.fireDiagramFaces == null || Column.fireDiagramFaces.Count == 0)
+                return;
+            if (_idBitmapCache == null || _idBitmapCache.Count == 0)
+                return;
+
+            var fireFormula = Expressions.FirstOrDefault(f =>
+                f.Narrative == "Fire design — Isotherm 500"
+                || f.Narrative == "Fire design — Zone Method"
+                || f.Narrative == "All Fire Methods — Summary"
+            );
+            if (fireFormula == null)
+                return;
+
+            int idx = Expressions.IndexOf(fireFormula) + 1;
+            foreach (var bmp in _idBitmapCache)
+            {
+                var imgFormula = new Formula();
+                imgFormula.AddImage(bmp);
+                Expressions.Insert(idx, imgFormula);
+                idx++;
+            }
         }
 
         public bool UpdateSecondOrderCheck()
@@ -415,12 +515,30 @@ namespace ColumnDesignCalc
 
             Load load;
 
-            if (c.AllLoads) c.GetDesignMoments();
+            if (c.AllLoads)
+                c.GetDesignMoments();
 
-            load = (c.AllLoads) ? c.Loads.Aggregate(c.Loads[0], ((current, next) =>
-                      ((Math.Abs(next.MEdx) > Math.Abs(current.MEdx) && Math.Abs(next.MEdx) > Math.Abs(current.MEdy))
-                       || (Math.Abs(next.MEdy) > Math.Abs(current.MEdx) && Math.Abs(next.MEdy) > Math.Abs(current.MEdy))
-                      ) ? next : current)) : c.SelectedLoad;
+            load =
+                (c.AllLoads)
+                    ? c.Loads.Aggregate(
+                        c.Loads[0],
+                        (
+                            (current, next) =>
+                                (
+                                    (
+                                        Math.Abs(next.MEdx) > Math.Abs(current.MEdx)
+                                        && Math.Abs(next.MEdx) > Math.Abs(current.MEdy)
+                                    )
+                                    || (
+                                        Math.Abs(next.MEdy) > Math.Abs(current.MEdx)
+                                        && Math.Abs(next.MEdy) > Math.Abs(current.MEdy)
+                                    )
+                                )
+                                    ? next
+                                    : current
+                        )
+                    )
+                    : c.SelectedLoad;
 
             Formula f0 = new Formula();
 
@@ -429,7 +547,10 @@ namespace ColumnDesignCalc
             Expressions.Add(f0);
 
             double abar = Math.PI * Math.Pow(c.BarDiameter / 2.0, 2);
-            double As = (c.NRebarX * c.NRebarY - (c.NRebarX - 2) * (c.NRebarY - 2)) * Math.PI * Math.Pow(c.BarDiameter / 2.0, 2);
+            double As =
+                (c.NRebarX * c.NRebarY - (c.NRebarX - 2) * (c.NRebarY - 2))
+                * Math.PI
+                * Math.Pow(c.BarDiameter / 2.0, 2);
             double[] dxs = new double[c.NRebarY];
             dxs[0] = c.LY - c.CoverToLinks - c.LinkDiameter - c.BarDiameter / 2.0;
 
@@ -485,19 +606,29 @@ namespace ColumnDesignCalc
 
             double ei = l0 / 400;
             int kx = load.MxTop * load.MxBot >= 0 ? 1 : -1;
-            double M01x = kx * Math.Min(Math.Abs(load.MxTop), Math.Abs(load.MxBot)) + ei * load.P / 1E3;
+            double M01x =
+                kx * Math.Min(Math.Abs(load.MxTop), Math.Abs(load.MxBot)) + ei * load.P / 1E3;
             double M02x = Math.Max(Math.Abs(load.MxTop), Math.Abs(load.MxBot)) + ei * load.P / 1E3;
             Formula f4 = new Formula();
             f4.Narrative = "Moments about x axis including imperfections";
             f4.Expression = new List<string>();
             f4.Expression.Add(@"e_{i} = l_0/400 = " + Math.Round(ei, 1) + " mm");
-            f4.Expression.Add(@"k = M_x^{top}/\left|M_x^{top}\right|*M_x^{bot}/\left|M_x^{bot}\right| = " + kx);
-            f4.Expression.Add(@"M_{01x} = k \times min\left(\left|M_x^{top}\right|,\left|M_x^{bot}\right|\right) + e_iN_{Ed} = " + Math.Round(M01x, 1) + " kN.m");
-            f4.Expression.Add(@"M_{02x} = max\left(\left|M_x^{top}\right|,\left|M_x^{bot}\right|\right) + e_iN_{Ed} = " + Math.Round(M02x, 1) + " kN.m");
+            f4.Expression.Add(
+                @"k = M_x^{top}/\left|M_x^{top}\right|*M_x^{bot}/\left|M_x^{bot}\right| = " + kx
+            );
+            f4.Expression.Add(
+                @"M_{01x} = k \times min\left(\left|M_x^{top}\right|,\left|M_x^{bot}\right|\right) + e_iN_{Ed} = "
+                    + Math.Round(M01x, 1)
+                    + " kN.m"
+            );
+            f4.Expression.Add(
+                @"M_{02x} = max\left(\left|M_x^{top}\right|,\left|M_x^{bot}\right|\right) + e_iN_{Ed} = "
+                    + Math.Round(M02x, 1)
+                    + " kN.m"
+            );
             Expressions.Add(f4);
 
-            double omega = As * c.SteelGrade.Fy / gs /
-                (Ac * acc * c.ConcreteGrade.Fc / gc);
+            double omega = As * c.SteelGrade.Fy / gs / (Ac * acc * c.ConcreteGrade.Fc / gc);
             double B = Math.Sqrt(1 + 2 * omega);
             double rmx = M01x / M02x;
             double C = 1.7 - rmx;
@@ -508,7 +639,9 @@ namespace ColumnDesignCalc
             f5.Narrative = "Slenderness limit about x axis";
             f5.Expression = new List<string>();
             f5.Expression.Add(@"A = 0.7");
-            f5.Expression.Add(@"\omega = A_s f_{yd} / \left( A_c f_{cd} \right) = " + Math.Round(omega, 3));
+            f5.Expression.Add(
+                @"\omega = A_s f_{yd} / \left( A_c f_{cd} \right) = " + Math.Round(omega, 3)
+            );
             f5.Expression.Add(@"B = \sqrt{\left(1+2\omega\right)} = " + Math.Round(B, 2));
             f5.Expression.Add(@"r_{mx} = " + Math.Round(rmx, 3));
             f5.Expression.Add(@"C = 1.7 - r_mx = " + Math.Round(C, 3));
@@ -527,15 +660,26 @@ namespace ColumnDesignCalc
             }
             Expressions.Add(f5);
             int ky = (load.MyTop * load.MyBot >= 0) ? 1 : -1;
-            double M01y = ky * Math.Min(Math.Abs(load.MyTop), Math.Abs(load.MyBot)) + ei * load.P / 1E3;
+            double M01y =
+                ky * Math.Min(Math.Abs(load.MyTop), Math.Abs(load.MyBot)) + ei * load.P / 1E3;
             double M02y = Math.Max(Math.Abs(load.MyTop), Math.Abs(load.MyBot)) + ei * load.P / 1E3;
             Formula f6 = new Formula();
             f6.Narrative = "Moments about y axis including imperfections";
             f6.Expression = new List<string>();
             f6.Expression.Add(@"e_{i} = l_0/400 = " + Math.Round(ei, 1) + " mm");
-            f6.Expression.Add(@"k = M_y^{top}/\left|M_y^{top}\right|*M_y^{bot}/\left|M_y^{bot}\right| = " + ky);
-            f6.Expression.Add(@"M_{01y} =  k \times min\left(\left|M_y^{top}\right|,\left|M_y^{bot}\right|\right) + e_iN_{Ed} = " + Math.Round(M01y, 1) + " kN.m");
-            f6.Expression.Add(@"M_{02y} = max\left(\left|M_y^{top}\right|,\left|M_y^{bot}\right|\right) + e_iN_{Ed} = " + Math.Round(M02y, 1) + " kN.m");
+            f6.Expression.Add(
+                @"k = M_y^{top}/\left|M_y^{top}\right|*M_y^{bot}/\left|M_y^{bot}\right| = " + ky
+            );
+            f6.Expression.Add(
+                @"M_{01y} =  k \times min\left(\left|M_y^{top}\right|,\left|M_y^{bot}\right|\right) + e_iN_{Ed} = "
+                    + Math.Round(M01y, 1)
+                    + " kN.m"
+            );
+            f6.Expression.Add(
+                @"M_{02y} = max\left(\left|M_y^{top}\right|,\left|M_y^{bot}\right|\right) + e_iN_{Ed} = "
+                    + Math.Round(M02y, 1)
+                    + " kN.m"
+            );
             Expressions.Add(f6);
 
             double rmy = M01y / M02y;
@@ -546,7 +690,9 @@ namespace ColumnDesignCalc
             f7.Narrative = "Slenderness limit about y axis";
             f7.Expression = new List<string>();
             f7.Expression.Add(@"A = 0.7");
-            f7.Expression.Add(@"\omega = A_s f_{yd} / \left( A_c f_{cd} \right) = " + Math.Round(omega, 3));
+            f7.Expression.Add(
+                @"\omega = A_s f_{yd} / \left( A_c f_{cd} \right) = " + Math.Round(omega, 3)
+            );
             f7.Expression.Add(@"B = \sqrt{\left(1+2\omega\right)} = " + Math.Round(B, 2));
             f7.Expression.Add(@"r_{my} = " + Math.Round(rmy, 3));
             f7.Expression.Add(@"C = 1.7 - r_{my} = " + Math.Round(C, 3));
@@ -570,12 +716,18 @@ namespace ColumnDesignCalc
             double peri = GetPerimeter();
             if (!secondorderx)
             {
-                double Medx = Math.Max(M02x, load.P * Math.Max(axialDist[1] * 1E-3 / 30, 20 * 1E-3));
+                double Medx = Math.Max(
+                    M02x,
+                    load.P * Math.Max(axialDist[1] * 1E-3 / 30, 20 * 1E-3)
+                );
                 c.SelectedLoad.MEdx = Math.Round(Medx, 1);
-                if(MEdx != null) MEdx.Value = Math.Round(Medx, 1);
+                if (MEdx != null)
+                    MEdx.Value = Math.Round(Medx, 1);
                 f8.Narrative = "Design moment about x for a stocky column";
                 f8.Expression = new List<string>();
-                f8.Expression.Add(@"M_{Ed,x} = max \left( M_{02x}, N_{Ed}\times max \left(h/30,20 mm\right)\right) ");
+                f8.Expression.Add(
+                    @"M_{Ed,x} = max \left( M_{02x}, N_{Ed}\times max \left(h/30,20 mm\right)\right) "
+                );
                 f8.Expression.Add(@"M_{Ed,x} = " + Math.Round(Medx) + "kN.m");
             }
             else
@@ -601,10 +753,17 @@ namespace ColumnDesignCalc
                 double e2x = Math.Pow(l0, 2) / (r * 10);
                 double m2x = load.P * e2x * 1E-3;
                 double M0e = 0.6 * M02x + 0.4 * M01x;
-                List<double> Ms = new List<double>() { M02x, M0e + m2x, M01x + 0.5 * m2x, Math.Max(axialDist[1] * 1E-3 / 30, 20 * 1E-3) * load.P };
+                List<double> Ms = new List<double>()
+                {
+                    M02x,
+                    M0e + m2x,
+                    M01x + 0.5 * m2x,
+                    Math.Max(axialDist[1] * 1E-3 / 30, 20 * 1E-3) * load.P,
+                };
                 double Medx = Ms.Max();
                 c.SelectedLoad.MEdx = Math.Round(Medx, 1);
-                if (MEdx != null) MEdx.Value = Math.Round(Medx, 1);
+                if (MEdx != null)
+                    MEdx.Value = Math.Round(Medx, 1);
 
                 f8.Narrative = "Design moment about x for a slender column";
                 f8.Ref = "5.8.8";
@@ -614,29 +773,53 @@ namespace ColumnDesignCalc
                 f8.Expression.Add(@"t_{0} = 28 days");
                 f8.Expression.Add(@"n_u = 1 + \omega = " + Math.Round(nu, 3));
                 f8.Expression.Add(@"n_{bal} = 0.4");
-                f8.Expression.Add(@"K_r = min\left(1.0,(n_u-n)/(n_u-n_{bal})\right) = " + Math.Round(Kr, 3));
+                f8.Expression.Add(
+                    @"K_r = min\left(1.0,(n_u-n)/(n_u-n_{bal})\right) = " + Math.Round(Kr, 3)
+                );
                 f8.Expression.Add(@"\varepsilon_{yd} = f_{yd}/E_s = " + Math.Round(eyd, 5));
-                f8.Expression.Add(@"1/r_0 = \varepsilon_{yd}/\left(0.45d\right) = " + Math.Round(1 / r0, 7) + @"mm^{-1}");
+                f8.Expression.Add(
+                    @"1/r_0 = \varepsilon_{yd}/\left(0.45d\right) = "
+                        + Math.Round(1 / r0, 7)
+                        + @"mm^{-1}"
+                );
                 f8.Expression.Add(@"h_0 = 2 A_c/u = " + Math.Round(h0));
                 f8.Expression.Add(@"\alpha_1 = (35 / f_{cm})^{0.7} = " + Math.Round(alpha1, 3));
                 f8.Expression.Add(@"\alpha_2 = (35 / f_{cm})^{0.2} = " + Math.Round(alpha2, 3));
-                f8.Expression.Add(@"\phi_{RH}=\left[1+\left((1-RH/100\%)/(0.1\times(h_0)^{1/3})\right)\times \alpha1\right]\times \alpha2");
+                f8.Expression.Add(
+                    @"\phi_{RH}=\left[1+\left((1-RH/100\%)/(0.1\times(h_0)^{1/3})\right)\times \alpha1\right]\times \alpha2"
+                );
                 f8.Expression.Add(@"\phi_{RH}=" + Math.Round(phiRH, 3));
                 f8.Expression.Add(@"\beta_{fcm}=16.8/\sqrt{f_{cm}} = " + Math.Round(bfcm, 3));
                 f8.Expression.Add(@"\beta_{t_0} = 1/(0.1 + t_0^{0.2} = " + Math.Round(bt0, 3));
-                f8.Expression.Add(@"\phi_0 = \phi_{RH}\beta_{fcm}\beta{t0} = " + Math.Round(phi0, 3));
+                f8.Expression.Add(
+                    @"\phi_0 = \phi_{RH}\beta_{fcm}\beta{t0} = " + Math.Round(phi0, 3)
+                );
                 f8.Expression.Add(@"\beta_{c\infty} = 1.00");
-                f8.Expression.Add(@"\phi_{\infty} = \phi_0\beta_{c\infty} = " + Math.Round(phiInf, 3));
+                f8.Expression.Add(
+                    @"\phi_{\infty} = \phi_0\beta_{c\infty} = " + Math.Round(phiInf, 3)
+                );
                 f8.Expression.Add(@"r_{Mx} = 0.80");
                 f8.Expression.Add(@"\phi_{efy}=\phi_{\infty}r_{My} = " + Math.Round(phiefy, 3));
-                f8.Expression.Add(@"\beta_y = 0.35 + f_{ck}/200 - \lambda_x/150 = " + Math.Round(betay, 3));
-                f8.Expression.Add(@"K_{\phi x} = max(1, 1 + \beta_y\phi_{efy}) = " + Math.Round(kphiy, 3));
-                f8.Expression.Add(@"1/r = K_rK_{\phi x}/r_0 = " + Math.Round(1 / r, 7) + @"mm^{-1}");
+                f8.Expression.Add(
+                    @"\beta_y = 0.35 + f_{ck}/200 - \lambda_x/150 = " + Math.Round(betay, 3)
+                );
+                f8.Expression.Add(
+                    @"K_{\phi x} = max(1, 1 + \beta_y\phi_{efy}) = " + Math.Round(kphiy, 3)
+                );
+                f8.Expression.Add(
+                    @"1/r = K_rK_{\phi x}/r_0 = " + Math.Round(1 / r, 7) + @"mm^{-1}"
+                );
                 f8.Expression.Add("c = 10");
                 f8.Expression.Add("e_{2x} = l_0^2/(rc) = " + Math.Round(e2x) + " mm");
-                f8.Expression.Add(@"M_{2x} = N_{Ed} \times e_{2x} = " + Math.Round(m2x, 1) + "kN.m");
-                f8.Expression.Add(@"M_{0e} = 0.6M_{02x} + 0.4M_{01x} = " + Math.Round(M0e, 1) + "kN.m");
-                f8.Expression.Add(@"M_{Ed,x} = max\left(M_{02}, M_{0e}+M_{2x},M_{01}+0.5M_{2x},e_0N_{Ed}\right) ");
+                f8.Expression.Add(
+                    @"M_{2x} = N_{Ed} \times e_{2x} = " + Math.Round(m2x, 1) + "kN.m"
+                );
+                f8.Expression.Add(
+                    @"M_{0e} = 0.6M_{02x} + 0.4M_{01x} = " + Math.Round(M0e, 1) + "kN.m"
+                );
+                f8.Expression.Add(
+                    @"M_{Ed,x} = max\left(M_{02}, M_{0e}+M_{2x},M_{01}+0.5M_{2x},e_0N_{Ed}\right) "
+                );
                 f8.Expression.Add(@"M_{Ed,x} =" + Math.Round(Medx, 1) + " kN.m");
             }
             Expressions.Add(f8);
@@ -644,12 +827,18 @@ namespace ColumnDesignCalc
             Formula f9 = new Formula();
             if (!secondordery)
             {
-                double Medy = Math.Max(M02y, load.P * Math.Max(axialDist[0] * 1E-3 / 30, 20 * 1E-3));
+                double Medy = Math.Max(
+                    M02y,
+                    load.P * Math.Max(axialDist[0] * 1E-3 / 30, 20 * 1E-3)
+                );
                 c.SelectedLoad.MEdy = Math.Round(Medy, 1);
-                if (MEdy != null) MEdy.Value = Math.Round(Medy, 1);
+                if (MEdy != null)
+                    MEdy.Value = Math.Round(Medy, 1);
                 f9.Narrative = "Design moment about y for a stocky column";
                 f9.Expression = new List<string>();
-                f9.Expression.Add(@"M_{Ed,y} = max \left( M_{02y}, N_{Ed}\times max \left(h/30,20 mm\right)\right) " );
+                f9.Expression.Add(
+                    @"M_{Ed,y} = max \left( M_{02y}, N_{Ed}\times max \left(h/30,20 mm\right)\right) "
+                );
                 f9.Expression.Add(@"M_{Ed,y} = " + Math.Round(Medy) + "kN.m");
             }
             else
@@ -675,10 +864,17 @@ namespace ColumnDesignCalc
                 double e2y = Math.Pow(l0, 2) / (r * 10);
                 double m2y = load.P * e2y * 1E-3;
                 double M0e = 0.6 * M02y + 0.4 * M01y;
-                List<double> Ms = new List<double>() { M02y, M0e + m2y, M01y + 0.5 * m2y, Math.Max(axialDist[0] * 1E-3 / 30, 20 * 1E-3) * load.P };
+                List<double> Ms = new List<double>()
+                {
+                    M02y,
+                    M0e + m2y,
+                    M01y + 0.5 * m2y,
+                    Math.Max(axialDist[0] * 1E-3 / 30, 20 * 1E-3) * load.P,
+                };
                 double Medy = Ms.Max();
                 c.SelectedLoad.MEdy = Math.Round(Medy, 1);
-                if (MEdy != null) MEdy.Value = Math.Round(Medy, 1);
+                if (MEdy != null)
+                    MEdy.Value = Math.Round(Medy, 1);
 
                 f9.Narrative = "Design moment about y for a slender column";
                 f9.Ref = "5.8.8";
@@ -688,29 +884,51 @@ namespace ColumnDesignCalc
                 f9.Expression.Add(@"t_{0} = 28 days");
                 f9.Expression.Add(@"n_u = 1 + \omega = " + Math.Round(nu, 3));
                 f9.Expression.Add(@"n_{bal} = 0.4");
-                f9.Expression.Add(@"K_r = min\left(1.0,(n_u-n)/(n_u-n_{bal})\right) = " + Math.Round(Kr, 3));
+                f9.Expression.Add(
+                    @"K_r = min\left(1.0,(n_u-n)/(n_u-n_{bal})\right) = " + Math.Round(Kr, 3)
+                );
                 f9.Expression.Add(@"\varepsilon_{yd} = f_{yd}/E_s = " + Math.Round(eyd, 5));
-                f9.Expression.Add(@"1/r_0 = \varepsilon_{yd}/\left(0.45d\right) = " + Math.Round(1 / r0, 7) + @"mm^{-1}");
+                f9.Expression.Add(
+                    @"1/r_0 = \varepsilon_{yd}/\left(0.45d\right) = "
+                        + Math.Round(1 / r0, 7)
+                        + @"mm^{-1}"
+                );
                 f9.Expression.Add(@"h_0 = 2 A_c/u = " + Math.Round(h0));
                 f9.Expression.Add(@"\alpha_1 = (35 / f_{cm})^{0.7} = " + Math.Round(alpha1, 3));
                 f9.Expression.Add(@"\alpha_2 = (35 / f_{cm})^{0.2} = " + Math.Round(alpha2, 3));
-                f9.Expression.Add(@"\phi_{RH}=\left[1+\left((1-RH/100\%)/(0.1\times(h_0)^{1/3})\right)\times \alpha1\right]\times \alpha2 ");
+                f9.Expression.Add(
+                    @"\phi_{RH}=\left[1+\left((1-RH/100\%)/(0.1\times(h_0)^{1/3})\right)\times \alpha1\right]\times \alpha2 "
+                );
                 f9.Expression.Add(@"\phi_{RH}=" + Math.Round(phiRH, 3));
                 f9.Expression.Add(@"\beta_{fcm}=16.8/\sqrt{f_{cm}} = " + Math.Round(bfcm, 3));
                 f9.Expression.Add(@"\beta_{t_0} = 1/(0.1 + t_0^{0.2} = " + Math.Round(bt0, 3));
-                f9.Expression.Add(@"\phi_0 = \phi_{RH}\beta_{fcm}\beta{t0} = " + Math.Round(phi0, 3));
+                f9.Expression.Add(
+                    @"\phi_0 = \phi_{RH}\beta_{fcm}\beta{t0} = " + Math.Round(phi0, 3)
+                );
                 f9.Expression.Add(@"\beta_{c\infty} = 1.00");
-                f9.Expression.Add(@"\phi_{\infty} = \phi_0\beta_{c\infty} = " + Math.Round(phiInf, 3));
+                f9.Expression.Add(
+                    @"\phi_{\infty} = \phi_0\beta_{c\infty} = " + Math.Round(phiInf, 3)
+                );
                 f9.Expression.Add(@"r_{Mx} = 0.80");
                 f9.Expression.Add(@"\phi_{efy}=\phi_{\infty}r_{My} = " + Math.Round(phiefy, 2));
-                f9.Expression.Add(@"\beta_y = 0.35 + f_{ck}/200 - \lambda_y/150 = " + Math.Round(betay, 3));
-                f9.Expression.Add(@"K_{\phi x} = max(1, 1 + \beta_y\phi_{efy}) = " + Math.Round(kphiy, 3));
-                f9.Expression.Add(@"1/r = K_rK_{\phi x}/r_0 = " + Math.Round(1 / r, 7) + @"mm^{-1}");
+                f9.Expression.Add(
+                    @"\beta_y = 0.35 + f_{ck}/200 - \lambda_y/150 = " + Math.Round(betay, 3)
+                );
+                f9.Expression.Add(
+                    @"K_{\phi x} = max(1, 1 + \beta_y\phi_{efy}) = " + Math.Round(kphiy, 3)
+                );
+                f9.Expression.Add(
+                    @"1/r = K_rK_{\phi x}/r_0 = " + Math.Round(1 / r, 7) + @"mm^{-1}"
+                );
                 f9.Expression.Add("c = 10");
                 f9.Expression.Add("e_{2y} = l_0^2/(rc) = " + Math.Round(e2y) + " mm");
                 f9.Expression.Add(@"M_{2y} = N_{Ed}\times e_{2y} = " + Math.Round(m2y, 1) + "kN.m");
-                f9.Expression.Add(@"M_{0e} = 0.6M_{02y} + 0.4M_{01y} = " + Math.Round(M0e, 1) + "kN.m");
-                f9.Expression.Add(@"M_{Ed,y} = max\left(M_{02}, M_{0e}+M_{2y},M_{01y}+0.5M_{2y},e_0N_{Ed}\right)");
+                f9.Expression.Add(
+                    @"M_{0e} = 0.6M_{02y} + 0.4M_{01y} = " + Math.Round(M0e, 1) + "kN.m"
+                );
+                f9.Expression.Add(
+                    @"M_{Ed,y} = max\left(M_{02}, M_{0e}+M_{2y},M_{01y}+0.5M_{2y},e_0N_{Ed}\right)"
+                );
                 f9.Expression.Add(@"M_{Ed,y} = " + Math.Round(Medy, 1) + " kN.m");
             }
             Expressions.Add(f9);
@@ -765,7 +983,11 @@ namespace ColumnDesignCalc
                     double y = col.Radius * Math.Sin(theta);
                     points.Add(new MWPoint2D(x, y));
                 }
-                return new double[] { Math.Abs(points.Min(p => p.X) - points.Max(p => p.X)), Math.Abs(points.Min(p => p.Y) - points.Max(p => p.Y)) };
+                return new double[]
+                {
+                    Math.Abs(points.Min(p => p.X) - points.Max(p => p.X)),
+                    Math.Abs(points.Min(p => p.Y) - points.Max(p => p.Y)),
+                };
             }
             else if (col.Shape == GeoShape.LShaped)
                 return new double[] { col.HX, col.HY };
@@ -775,7 +997,6 @@ namespace ColumnDesignCalc
                 return new double[] { col.customLX, col.customLY };
             return null;
         }
-
 
         public double[] GetSecondMomentInertia(Formula fx, Formula fy)
         {
@@ -795,7 +1016,12 @@ namespace ColumnDesignCalc
                 fy.Expression.Add(@"I_y = \frac{\pi D^4}{64} = " + Math.Round(I / 1e4) + " cm^4");
                 return new double[] { I, I, Math.PI * Math.Pow(col.Diameter / 2.0, 2) };
             }
-            else if (col.Shape == GeoShape.Polygonal || col.Shape == GeoShape.LShaped || col.Shape == GeoShape.TShaped || col.Shape == GeoShape.CustomShape)
+            else if (
+                col.Shape == GeoShape.Polygonal
+                || col.Shape == GeoShape.LShaped
+                || col.Shape == GeoShape.TShaped
+                || col.Shape == GeoShape.CustomShape
+            )
             {
                 double Ix = 0;
                 double Iy = 0;
@@ -812,8 +1038,22 @@ namespace ColumnDesignCalc
                 points.Add(points[0]);
                 for (int i = 0; i < col.Edges; i++)
                 {
-                    Ix += (points[i].X * points[i + 1].Y - points[i + 1].X * points[i].Y) * (Math.Pow(points[i].X, 2) + points[i].X * points[i + 1].X + Math.Pow(points[i + 1].X, 2)) / 12;
-                    Iy += (points[i].X * points[i + 1].Y - points[i + 1].X * points[i].Y) * (Math.Pow(points[i].Y, 2) + points[i].Y * points[i + 1].Y + Math.Pow(points[i + 1].Y, 2)) / 12;
+                    Ix +=
+                        (points[i].X * points[i + 1].Y - points[i + 1].X * points[i].Y)
+                        * (
+                            Math.Pow(points[i].X, 2)
+                            + points[i].X * points[i + 1].X
+                            + Math.Pow(points[i + 1].X, 2)
+                        )
+                        / 12;
+                    Iy +=
+                        (points[i].X * points[i + 1].Y - points[i + 1].X * points[i].Y)
+                        * (
+                            Math.Pow(points[i].Y, 2)
+                            + points[i].Y * points[i + 1].Y
+                            + Math.Pow(points[i + 1].Y, 2)
+                        )
+                        / 12;
                 }
 
                 fx.Expression.Add(@"I_x = " + Math.Round(Ix / 1e4) + " cm^4");
@@ -823,7 +1063,6 @@ namespace ColumnDesignCalc
             }
             return null;
         }
-
 
         public double[] GetEffectiveDepths(Formula f0x, Formula f0y)
         {
@@ -941,10 +1180,26 @@ namespace ColumnDesignCalc
                 MWPoint2D pt = col.RebarsPos[i];
                 // according to X
                 inertiaX += area * Math.Pow(pt.Y - bary.Y, 2);
-                f0x.Expression.Add(@"I_{x" + i + @"} = A_{bar} \times y_{bar," + i + "}^2 = " + Math.Round(area * Math.Pow(pt.Y - bary.Y, 2) / 1e4) + " cm^4");
+                f0x.Expression.Add(
+                    @"I_{x"
+                        + i
+                        + @"} = A_{bar} \times y_{bar,"
+                        + i
+                        + "}^2 = "
+                        + Math.Round(area * Math.Pow(pt.Y - bary.Y, 2) / 1e4)
+                        + " cm^4"
+                );
                 // according to Y
                 inertiaY += area * Math.Pow(pt.X - bary.X, 2);
-                f0y.Expression.Add(@"I_{y" + i + @"} = A_{bar} \times x_{bar," + i + "}^2 = " + Math.Round(area * Math.Pow(pt.X - bary.X, 2) / 1e4) + " cm^4");
+                f0y.Expression.Add(
+                    @"I_{y"
+                        + i
+                        + @"} = A_{bar} \times x_{bar,"
+                        + i
+                        + "}^2 = "
+                        + Math.Round(area * Math.Pow(pt.X - bary.X, 2) / 1e4)
+                        + " cm^4"
+                );
             }
             double totArea = col.Nrebars * Math.PI * Math.Pow(col.BarDiameter / 2.0, 2);
             f0x.Expression.Add(@"I_{sx} = " + Math.Round(inertiaX / 1E4) + " cm^4");
@@ -968,11 +1223,12 @@ namespace ColumnDesignCalc
             return new double[] { dx, dy };
         }
 
-
         public bool CheckSpacing(Formula f0 = null)
         {
-            if (f0 == null) f0 = new Formula();
-            if (Column.RebarsPos.Count <= 1) return true;
+            if (f0 == null)
+                f0 = new Formula();
+            if (Column.RebarsPos.Count <= 1)
+                return true;
             Column c = Column;
             List<double> sizes = new List<double>() { c.BarDiameter, c.MaxAggSize + 5, 20 };
             double smin = sizes.Max();
@@ -980,21 +1236,22 @@ namespace ColumnDesignCalc
             f0.Expression = new List<string>();
             f0.Expression.Add(@"k_1 = 1.0 mm");
             f0.Expression.Add(@"k_2 = 5.0 mm");
-            f0.Expression.Add(@"s_{min} = max\left(k_1\phi,\phi_{agg}+k_2,20 mm\right) = " + smin + " mm");
+            f0.Expression.Add(
+                @"s_{min} = max\left(k_1\phi,\phi_{agg}+k_2,20 mm\right) = " + smin + " mm"
+            );
             List<double> distances = new List<double>();
             List<MWPoint2D> rebars = c.RebarsPos;
-            for(int i = 0; i < c.Nrebars; i++)
-                for(int j = i+1; j < c.Nrebars; j++)
-                    distances.Add(Points.Distance(rebars[i], rebars[j]));
+            for (int i = 0; i < c.Nrebars; i++)
+            for (int j = i + 1; j < c.Nrebars; j++)
+                distances.Add(Points.Distance(rebars[i], rebars[j]));
             distances = distances.Select(d => d - c.BarDiameter).ToList();
             double max = distances.Min();
             f0.Expression.Add(@"min(s) = " + Math.Round(max) + " mm");
-            if(max > smin)
+            if (max > smin)
             {
                 f0.Conclusion = "PASS";
                 f0.Status = CalcStatus.PASS;
                 return true;
-
             }
             else
             {
@@ -1075,12 +1332,14 @@ namespace ColumnDesignCalc
             //return spacing;
         }
 
-        
         public bool CheckMinMaxSteel(bool calcOnly = false)
         {
             Column c = Column;
             double Ac = c.GetConcreteArea();
-            double Asmin = Math.Max(0.1 * c.SelectedLoad.P / (c.SteelGrade.Fy * 1e-3 / gs), 0.002 * Ac);
+            double Asmin = Math.Max(
+                0.1 * c.SelectedLoad.P / (c.SteelGrade.Fy * 1e-3 / gs),
+                0.002 * Ac
+            );
             double Asmax = 0.04 * Ac;
             double As = 0;
             if (c.Shape == GeoShape.Rectangular)
@@ -1090,7 +1349,10 @@ namespace ColumnDesignCalc
             else if (c.Shape == GeoShape.Polygonal)
                 As = c.Edges * Math.PI * Math.Pow(c.BarDiameter / 2.0, 2);
             else if (c.Shape == GeoShape.LShaped)
-                As = (8 + (c.NRebarX - 3) * 2 + (c.NRebarY - 3) * 2) * Math.PI * Math.Pow(c.BarDiameter / 2.0, 2);
+                As =
+                    (8 + (c.NRebarX - 3) * 2 + (c.NRebarY - 3) * 2)
+                    * Math.PI
+                    * Math.Pow(c.BarDiameter / 2.0, 2);
             else if (c.Shape == GeoShape.TShaped)
                 As = c.Nrebars * Math.PI * Math.Pow(c.BarDiameter / 2.0, 2);
             else if (c.Shape == GeoShape.CustomShape)
@@ -1102,7 +1364,7 @@ namespace ColumnDesignCalc
                     return false;
                 else if (As < Asmin)
                     return false;
-                
+
                 return true;
             }
             else
@@ -1110,7 +1372,11 @@ namespace ColumnDesignCalc
                 Formula f1 = new Formula();
                 f1.Narrative = "Min / Max steel";
                 f1.Expression = new List<string>();
-                f1.Expression.Add(@"A_{s,min} = max\left(0.1N_{Ed}/f_{yd};0.002A_c\right) = " + Math.Round(Asmin) + "mm^2");
+                f1.Expression.Add(
+                    @"A_{s,min} = max\left(0.1N_{Ed}/f_{yd};0.002A_c\right) = "
+                        + Math.Round(Asmin)
+                        + "mm^2"
+                );
                 f1.Expression.Add(@"A_{s,max} = 0.04A_c = " + Math.Round(Asmax) + "mm^2");
                 f1.Expression.Add(@"A_s = " + Math.Round(As) + "mm^2");
 
@@ -1134,7 +1400,6 @@ namespace ColumnDesignCalc
                 Expressions.Add(f1);
                 return true;
             }
-            
         }
 
         public bool UpdateFireDesign()
@@ -1177,7 +1442,6 @@ namespace ColumnDesignCalc
             }
 
             Expressions.Insert(0, f1);
-            
 
             return res;
         }
@@ -1188,7 +1452,12 @@ namespace ColumnDesignCalc
             {
                 foreach (var l in Column.Loads)
                 {
-                    Column.FireLoad = new Load() { MEdx = 0.7 * l.MEdx, MEdy = 0.7 * l.MEdy, P = 0.7 * l.P };
+                    Column.FireLoad = new Load()
+                    {
+                        MEdx = 0.7 * l.MEdx,
+                        MEdy = 0.7 * l.MEdy,
+                        P = 0.7 * l.P,
+                    };
                     if (!CheckFireZoneMethod().Item1)
                         return (false, new Formula());
                 }
@@ -1202,7 +1471,11 @@ namespace ColumnDesignCalc
         }
 
         // Zone Method for rectangular columns — EN 1992-1-2 Annex B.2
-        public (bool, Formula) CheckFireZoneMethod_Rectangular(bool allLoads = false, bool newdesign = false, bool calcOnly = false)
+        public (bool, Formula) CheckFireZoneMethod_Rectangular(
+            bool allLoads = false,
+            bool newdesign = false,
+            bool calcOnly = false
+        )
         {
             Column col = Column;
             if (newdesign || (!col.TP?.TempMap.Keys.Contains(col.R) ?? true))
@@ -1210,8 +1483,10 @@ namespace ColumnDesignCalc
 
             col.TP.GetContours(col.R, col.Shape.ToString(), col);
 
-            if (steelData.Count == 0) SetSteelData();
-            if (concreteData.Count == 0) SetConcreteData();
+            if (steelData.Count == 0)
+                SetSteelData();
+            if (concreteData.Count == 0)
+                SetConcreteData();
 
             // Compute az per Annex B.2 Eq B.13/B.14
             int nDiv = 5;
@@ -1232,14 +1507,31 @@ namespace ColumnDesignCalc
             // Fire min-eccentricity applied to fire-reduced section — EN 1992-1-1 Cl 6.1(4)
             double rLX_zone = col.LX - 2 * az;
             double rLY_zone = col.LY - 2 * az;
-            if (col.FireLoad.MxTop != 0 || col.FireLoad.MxBot != 0 || col.FireLoad.MyTop != 0 || col.FireLoad.MyBot != 0)
+            if (
+                col.FireLoad.MxTop != 0
+                || col.FireLoad.MxBot != 0
+                || col.FireLoad.MyTop != 0
+                || col.FireLoad.MyBot != 0
+            )
             {
                 double eMinFiX = Math.Max(rLX_zone / 30.0, 20.0);
                 double eMinFiY = Math.Max(rLY_zone / 30.0, 20.0);
-                double M02xFi = Math.Max(Math.Abs(col.FireLoad.MxTop), Math.Abs(col.FireLoad.MxBot));
-                double M02yFi = Math.Max(Math.Abs(col.FireLoad.MyTop), Math.Abs(col.FireLoad.MyBot));
-                col.FireLoad.MEdx = Math.Round(Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3), 1);
-                col.FireLoad.MEdy = Math.Round(Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3), 1);
+                double M02xFi = Math.Max(
+                    Math.Abs(col.FireLoad.MxTop),
+                    Math.Abs(col.FireLoad.MxBot)
+                );
+                double M02yFi = Math.Max(
+                    Math.Abs(col.FireLoad.MyTop),
+                    Math.Abs(col.FireLoad.MyBot)
+                );
+                col.FireLoad.MEdx = Math.Round(
+                    Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3),
+                    1
+                );
+                col.FireLoad.MEdy = Math.Round(
+                    Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3),
+                    1
+                );
             }
 
             // Build 3D fire failure surface for the az-reduced section and check demand point
@@ -1250,22 +1542,88 @@ namespace ColumnDesignCalc
             if (!calcOnly)
             {
                 Formula f = new Formula();
-                f.Narrative = "Nominal cover for fire and bond requirements";
+                f.Narrative = "Fire design — Zone Method";
                 f.Expression = new List<string>();
                 f.Ref = "EN1992-1-2 Annex B.2";
                 f.Expression.Add(@"ZoneMethod");
                 f.Expression.Add(@"k_{c,m} = " + Math.Round(kcm, 3));
                 f.Expression.Add(@"k_{c}(T_M) = " + Math.Round(kctm, 3));
                 f.Expression.Add(@"a_z = " + Math.Round(az) + " mm");
-                f.Expression.Add(@"Reduced section: " + Math.Round(rLX_zone) + " \times " + Math.Round(rLY_zone) + " mm");
-                f.Expression.Add(@"e_{min,fi,x} = max(" + Math.Round(rLX_zone / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLX_zone / 30.0, 20.0), 1) + " mm");
-                f.Expression.Add(@"e_{min,fi,y} = max(" + Math.Round(rLY_zone / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLY_zone / 30.0, 20.0), 1) + " mm");
+                f.Expression.Add(
+                    @"Reduced section: "
+                        + Math.Round(rLX_zone)
+                        + " \times "
+                        + Math.Round(rLY_zone)
+                        + " mm"
+                );
+                f.Expression.Add(
+                    @"e_{min,fi,x} = max("
+                        + Math.Round(rLX_zone / 30.0, 1)
+                        + ", 20) = "
+                        + Math.Round(Math.Max(rLX_zone / 30.0, 20.0), 1)
+                        + " mm"
+                );
+                f.Expression.Add(
+                    @"e_{min,fi,y} = max("
+                        + Math.Round(rLY_zone / 30.0, 1)
+                        + ", 20) = "
+                        + Math.Round(Math.Max(rLY_zone / 30.0, 20.0), 1)
+                        + " mm"
+                );
                 f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
                 f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
                 f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
-                f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + " %");
+                f.Expression.Add(
+                    @"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + " %"
+                );
+                if (col.UtilMx_Fire >= 0)
+                    f.Expression.Add(@"Util_{Mx,fire} = " + Math.Round(col.UtilMx_Fire, 1) + " %");
+                if (col.UtilMy_Fire >= 0)
+                    f.Expression.Add(@"Util_{My,fire} = " + Math.Round(col.UtilMy_Fire, 1) + " %");
+                if (col.UtilP_Fire >= 0)
+                    f.Expression.Add(@"Util_{N,fire} = " + Math.Round(col.UtilP_Fire, 1) + " %");
+
+                // Concrete design strength (ambient — kc,m embedded in az per Annex B.2)
+                double fcdFi_zone = Math.Round(acc * col.ConcreteGrade.Fc / gc, 1);
+                f.Expression.Add(
+                    @"f_{cd,fi} = \alpha_{cc} f_{ck} / \gamma_c = 0.85 \times "
+                        + col.ConcreteGrade.Fc
+                        + " / 1.5 = "
+                        + fcdFi_zone
+                        + " MPa"
+                );
+
+                // Rebar temperatures and strengths — grouped by temperature zone
+                var rebarGroups_zone = new SortedDictionary<double, (int count, double kf)>();
+                for (int ri = 0; ri < col.Nrebars; ri++)
+                {
+                    double rTemp = col.GetRebarTemp(col.RebarsPos[ri]);
+                    SteelData rsd = steelData.First(s => s.Temp == rTemp);
+                    if (!rebarGroups_zone.ContainsKey(rTemp))
+                        rebarGroups_zone[rTemp] = (0, rsd.kf);
+                    rebarGroups_zone[rTemp] = (rebarGroups_zone[rTemp].count + 1, rsd.kf);
+                }
+                f.Expression.Add(@"H" + col.BarDiameter + " bar temperatures:");
+                foreach (var kvp in rebarGroups_zone)
+                {
+                    double fydFi = Math.Round(kvp.Value.kf * col.SteelGrade.Fy / gs, 0);
+                    f.Expression.Add(
+                        @"\theta = "
+                            + kvp.Key
+                            + @"^{\circ}C: n="
+                            + kvp.Value.count
+                            + @", k_f="
+                            + Math.Round(kvp.Value.kf, 2)
+                            + @", f_{yd,fi}="
+                            + fydFi
+                            + @" MPa"
+                    );
+                }
+
                 f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
-                f.Conclusion = res ? "PASS" : "FAIL";
+                string zoneUtilStr =
+                    col.Util3D_Fire >= 0 ? " (" + Math.Round(col.Util3D_Fire * 100, 1) + "%)" : "";
+                f.Conclusion = (res ? "PASS" : "FAIL") + zoneUtilStr;
                 return (res, f);
             }
 
@@ -1274,11 +1632,16 @@ namespace ColumnDesignCalc
 
         public (bool, Formula) CheckFireIsotherm500(bool allLoads = false, bool newdesign = false)
         {
-            if(allLoads)
+            if (allLoads)
             {
-                foreach(var l in Column.Loads)
+                foreach (var l in Column.Loads)
                 {
-                    Column.FireLoad = new Load() { MEdx = 0.7 * l.MEdx, MEdy = 0.7 * l.MEdy, P = 0.7 * l.P };
+                    Column.FireLoad = new Load()
+                    {
+                        MEdx = 0.7 * l.MEdx,
+                        MEdy = 0.7 * l.MEdy,
+                        P = 0.7 * l.P,
+                    };
                     if (!CheckFireIsotherm500().Item1)
                         return (false, new Formula());
                 }
@@ -1300,8 +1663,10 @@ namespace ColumnDesignCalc
 
             col.TP.GetContours(col.R, GeoShape.Rectangular.ToString());
 
-            if (steelData.Count == 0) SetSteelData();
-            if (concreteData.Count == 0) SetConcreteData();
+            if (steelData.Count == 0)
+                SetSteelData();
+            if (concreteData.Count == 0)
+                SetConcreteData();
 
             // Distance to the 500°C isotherm boundary (Annex B.1)
             Contour iso500 = col.TP.ContourPts.First(c => c.Level == 500);
@@ -1317,14 +1682,31 @@ namespace ColumnDesignCalc
             // Recompute from raw fire moments (MxTop/MxBot) rather than ambient-min-ecc-corrected MEdx
             double rLX_iso = col.LX - 2 * dX;
             double rLY_iso = col.LY - 2 * dY;
-            if (col.FireLoad.MxTop != 0 || col.FireLoad.MxBot != 0 || col.FireLoad.MyTop != 0 || col.FireLoad.MyBot != 0)
+            if (
+                col.FireLoad.MxTop != 0
+                || col.FireLoad.MxBot != 0
+                || col.FireLoad.MyTop != 0
+                || col.FireLoad.MyBot != 0
+            )
             {
                 double eMinFiX = Math.Max(rLX_iso / 30.0, 20.0);
                 double eMinFiY = Math.Max(rLY_iso / 30.0, 20.0);
-                double M02xFi = Math.Max(Math.Abs(col.FireLoad.MxTop), Math.Abs(col.FireLoad.MxBot));
-                double M02yFi = Math.Max(Math.Abs(col.FireLoad.MyTop), Math.Abs(col.FireLoad.MyBot));
-                col.FireLoad.MEdx = Math.Round(Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3), 1);
-                col.FireLoad.MEdy = Math.Round(Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3), 1);
+                double M02xFi = Math.Max(
+                    Math.Abs(col.FireLoad.MxTop),
+                    Math.Abs(col.FireLoad.MxBot)
+                );
+                double M02yFi = Math.Max(
+                    Math.Abs(col.FireLoad.MyTop),
+                    Math.Abs(col.FireLoad.MyBot)
+                );
+                col.FireLoad.MEdx = Math.Round(
+                    Math.Max(M02xFi, col.FireLoad.P * eMinFiX * 1e-3),
+                    1
+                );
+                col.FireLoad.MEdy = Math.Round(
+                    Math.Max(M02yFi, col.FireLoad.P * eMinFiY * 1e-3),
+                    1
+                );
             }
 
             // Build 3D fire failure surface for the reduced section and check demand point
@@ -1333,21 +1715,104 @@ namespace ColumnDesignCalc
             bool res = col.CheckIsInsideFireID();
 
             Formula f = new Formula();
-            f.Narrative = "Nominal cover for fire and bond requirements";
+            f.Narrative = "Fire design — Isotherm 500";
             f.Expression = new List<string>();
             f.Ref = "EN1992-1-2 Annex B.1";
             f.Expression.Add(@"Isotherm 500");
             f.Expression.Add(@"d_x = " + Math.Round(dX) + " mm");
             f.Expression.Add(@"d_y = " + Math.Round(dY) + " mm");
-            f.Expression.Add(@"Reduced section: " + Math.Round(rLX_iso) + " \times " + Math.Round(rLY_iso) + " mm");
-            f.Expression.Add(@"e_{min,fi,x} = max(" + Math.Round(rLX_iso / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLX_iso / 30.0, 20.0), 1) + " mm");
-            f.Expression.Add(@"e_{min,fi,y} = max(" + Math.Round(rLY_iso / 30.0, 1) + ", 20) = " + Math.Round(Math.Max(rLY_iso / 30.0, 20.0), 1) + " mm");
+            f.Expression.Add(
+                @"Reduced section: "
+                    + Math.Round(rLX_iso)
+                    + " \times "
+                    + Math.Round(rLY_iso)
+                    + " mm"
+            );
+            f.Expression.Add(
+                @"e_{min,fi,x} = max("
+                    + Math.Round(rLX_iso / 30.0, 1)
+                    + ", 20) = "
+                    + Math.Round(Math.Max(rLX_iso / 30.0, 20.0), 1)
+                    + " mm"
+            );
+            f.Expression.Add(
+                @"e_{min,fi,y} = max("
+                    + Math.Round(rLY_iso / 30.0, 1)
+                    + ", 20) = "
+                    + Math.Round(Math.Max(rLY_iso / 30.0, 20.0), 1)
+                    + " mm"
+            );
             f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
             f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
             f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
-            f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + " %");
+
+            var utt_mx_fire = Math.Round(col.UtilMx_Fire, 1);
+            var utt_my_fire = Math.Round(col.UtilMy_Fire, 1);
+            var utt_p_fire = Math.Round(col.UtilP_Fire, 1);
+            var utt_fire = Math.Round(col.Util3D_Fire, 1);
+
+            f.Expression.Add(@"Util_Mx_fire =  " + utt_mx_fire.ToString());
+            f.Expression.Add(@"Util_{My,fire} =  " + utt_my_fire.ToString() + " pct");
+            f.Expression.Add(@"Util_{N,fire} =  " + utt_p_fire.ToString());
+            f.Expression.Add(@"Util_fire =  " + utt_fire.ToString());
+
+            //f.Narrative.Add(
+            //    $@"Util_3D,fire = {utt_fire} %" //, Util_Mx,fire = {utt_mx_fire} %, Util_My,fire = {utt_my_fire} %, Util_N,fire = {utt_p_fire} %"
+            //);
+
+            //f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1));
+
+            //if (col.UtilMx_Fire >= 0)
+            //    f.Expression.Add(@"Util_Mx,fire = " + Math.Round(col.UtilMx_Fire, 1));
+            //if (col.UtilMy_Fire >= 0)
+            //    f.Expression.Add(@"Util_My,fire = " + Math.Round(col.UtilMy_Fire, 1));
+            //if (col.UtilP_Fire >= 0)
+            //    f.Expression.Add(@"Util_N,fire = " + Math.Round(col.UtilP_Fire, 1));
+
+            // Concrete design strength (ambient — kc = 1 inside 500°C isotherm per Annex B.1)
+            double fcdFi_iso = Math.Round(acc * col.ConcreteGrade.Fc / gc, 1);
+            f.Expression.Add(
+                @"f_{cd,fi} = \alpha_{cc} f_{ck} / \gamma_c = 0.85 \times "
+                    + col.ConcreteGrade.Fc
+                    + " / 1.5 = "
+                    + fcdFi_iso
+                    + " MPa"
+            );
+
+            // Rebar temperatures and strengths — grouped by temperature zone
+            var rebarGroups_iso = new SortedDictionary<double, (int count, double kf)>();
+            for (int ri = 0; ri < col.Nrebars; ri++)
+            {
+                double rTemp = col.GetRebarTemp(col.RebarsPos[ri]);
+                SteelData rsd = steelData.First(s => s.Temp == rTemp);
+                if (!rebarGroups_iso.ContainsKey(rTemp))
+                    rebarGroups_iso[rTemp] = (0, rsd.kf);
+                rebarGroups_iso[rTemp] = (rebarGroups_iso[rTemp].count + 1, rsd.kf);
+            }
+            f.Expression.Add(@"H" + col.BarDiameter + " bar temperatures:");
+            foreach (var kvp in rebarGroups_iso)
+            {
+                double fydFi = Math.Round(kvp.Value.kf * col.SteelGrade.Fy / gs, 0);
+                f.Expression.Add(
+                    @"\theta = "
+                        + kvp.Key
+                        + @"^{\circ}C: n="
+                        + kvp.Value.count
+                        + @", k_f="
+                        + Math.Round(kvp.Value.kf, 2)
+                        + @", f_{yd,fi}="
+                        + fydFi
+                        + @" MPa"
+                );
+            }
+
+            //f.Expression.Add(@"\Util_{Mx,fire} = " + Math.Round(col.UtilMx_Fire * 100, 1) + "%");
+            //f.Expression.Add(@"\Util_{My,fire} = " + Math.Round(col.UtilMy_Fire * 100, 1) + "%");
+            //f.Expression.Add(@"\Util_{N,fire} = " + Math.Round(col.UtilP_Fire * 100, 1) + "%");
+            //f.Expression.Add(@"\Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + "%");
+
             f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
-            f.Conclusion = res ? "PASS" : "FAIL";
+            f.Conclusion = (res ? "PASS" : "FAIL");
 
             return (res, f);
         }
@@ -1396,7 +1861,6 @@ namespace ColumnDesignCalc
         //    }
         //    double X = As1Fsd / (col.HX - 2 * dX) / col.ConcreteGrade.Fc;
 
-
         //    var yy = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.HY / 2;
 
         //    Mx = As1Fsd * Math.Abs(yy - (col.HY / 2 - X / 2)) + As1Fsd * (col.HY - 2 * yy);
@@ -1438,7 +1902,8 @@ namespace ColumnDesignCalc
 
         public bool UpdateAdvancedFireCheck()
         {
-            if (Column.fireDiagramFaces.Count == 0) UpdateFireID();
+            if (Column.fireDiagramFaces.Count == 0)
+                UpdateFireID();
             Column.GetFireUtilisation();
             return Column.CheckIsInsideFireID();
         }
@@ -1461,23 +1926,28 @@ namespace ColumnDesignCalc
             tableFormula.Expression = new List<string>();
             tableFormula.Ref = "EN1992-1-2 5.3.2.";
             bool tablePass = CheckFireDesignTable(ref tableFormula);
-            if (!tablePass) allPass = false;
+            if (!tablePass)
+                allPass = false;
 
             // --- Isotherm 500 ---
             col.FireLoad.MEdx = prePhaseTwoMEdx;
             col.FireLoad.MEdy = prePhaseTwoMEdy;
             var (isoPass, isoFormula) = CheckFireIsotherm500();
             double isoUtil = col.Util3D_Fire;
-            if (!isoPass) allPass = false;
-            if (isoUtil > worstUtil) worstUtil = isoUtil;
+            if (!isoPass)
+                allPass = false;
+            if (isoUtil > worstUtil)
+                worstUtil = isoUtil;
 
             // --- Zone Method ---
             col.FireLoad.MEdx = prePhaseTwoMEdx;
             col.FireLoad.MEdy = prePhaseTwoMEdy;
             var (zonePass, zoneFormula) = CheckFireZoneMethod();
             double zoneUtil = col.Util3D_Fire;
-            if (!zonePass) allPass = false;
-            if (zoneUtil > worstUtil) worstUtil = zoneUtil;
+            if (!zonePass)
+                allPass = false;
+            if (zoneUtil > worstUtil)
+                worstUtil = zoneUtil;
 
             // --- Advanced ---
             // Clear diagram so UpdateAdvancedFireCheck rebuilds from scratch (not Zone's diagram)
@@ -1487,8 +1957,10 @@ namespace ColumnDesignCalc
             col.FireLoad.MEdy = prePhaseTwoMEdy;
             bool advPass = UpdateAdvancedFireCheck();
             double advUtil = col.Util3D_Fire;
-            if (!advPass) allPass = false;
-            if (advUtil > worstUtil) worstUtil = advUtil;
+            if (!advPass)
+                allPass = false;
+            if (advUtil > worstUtil)
+                worstUtil = advUtil;
             var advFormula = new Formula();
             advFormula.Narrative = "Advanced Method";
             advFormula.Ref = "MAGMA WORKS FIRE DESIGN";
@@ -1510,9 +1982,21 @@ namespace ColumnDesignCalc
             f1.Ref = "EN1992-1-2";
             f1.Expression = new List<string>();
             f1.Expression.Add("Table: " + (tablePass ? "PASS" : "FAIL"));
-            f1.Expression.Add("Isotherm 500: " + (isoPass ? "PASS" : "FAIL") + (isoUtil >= 0 ? " — Util = " + Math.Round(isoUtil * 100, 1) + "%" : ""));
-            f1.Expression.Add("Zone Method: " + (zonePass ? "PASS" : "FAIL") + (zoneUtil >= 0 ? " — Util = " + Math.Round(zoneUtil * 100, 1) + "%" : ""));
-            f1.Expression.Add("Advanced: " + (advPass ? "PASS" : "FAIL") + (advUtil >= 0 ? " — Util = " + Math.Round(advUtil * 100, 1) + "%" : ""));
+            f1.Expression.Add(
+                "Isotherm 500: "
+                    + (isoPass ? "PASS" : "FAIL")
+                    + (isoUtil >= 0 ? " — Util = " + Math.Round(isoUtil * 100, 1) + "%" : "")
+            );
+            f1.Expression.Add(
+                "Zone Method: "
+                    + (zonePass ? "PASS" : "FAIL")
+                    + (zoneUtil >= 0 ? " — Util = " + Math.Round(zoneUtil * 100, 1) + "%" : "")
+            );
+            f1.Expression.Add(
+                "Advanced: "
+                    + (advPass ? "PASS" : "FAIL")
+                    + (advUtil >= 0 ? " — Util = " + Math.Round(advUtil * 100, 1) + "%" : "")
+            );
             f1.Status = allPass ? CalcStatus.PASS : CalcStatus.FAIL;
             f1.Conclusion = allPass ? "All methods PASS" : "One or more methods FAIL";
 
@@ -1524,9 +2008,14 @@ namespace ColumnDesignCalc
             Formula f1 = new Formula();
             if (allLoads)
             {
-                foreach(var l in Column.Loads)
+                foreach (var l in Column.Loads)
                 {
-                    Column.FireLoad = new Load() { MEdx = 0.7 * l.MEdx, MEdy = 0.7 * l.MEdy, P = 0.7 * l.P };
+                    Column.FireLoad = new Load()
+                    {
+                        MEdx = 0.7 * l.MEdx,
+                        MEdy = 0.7 * l.MEdy,
+                        P = 0.7 * l.P,
+                    };
                     if (!CheckFireDesignTable(ref f1, true))
                         return false;
                 }
@@ -1553,8 +2042,20 @@ namespace ColumnDesignCalc
             {
                 if (!calcOnly)
                 {
-                    f1.Expression.Add(@"l_{0,fi} = \beta \times l = " + Math.Round(c.EffectiveLength, 2) + @" \times " + Math.Round(c.Length, 0) + " = " + Math.Round(l0fi, 0) + " mm");
-                    f1.Expression.Add(@"Method A not applicable: l_{0,fi} = " + Math.Round(l0fi / 1000.0, 2) + " m > 3.0 m limit (Cl 5.3.2). Use Annex B or Advanced method.");
+                    f1.Expression.Add(
+                        @"l_{0,fi} = \beta \times l = "
+                            + Math.Round(c.EffectiveLength, 2)
+                            + @" \times "
+                            + Math.Round(c.Length, 0)
+                            + " = "
+                            + Math.Round(l0fi, 0)
+                            + " mm"
+                    );
+                    f1.Expression.Add(
+                        @"Method A not applicable: l_{0,fi} = "
+                            + Math.Round(l0fi / 1000.0, 2)
+                            + " m > 3.0 m limit (Cl 5.3.2). Use Annex B or Advanced method."
+                    );
                     f1.Status = CalcStatus.FAIL;
                     f1.Conclusion = "FAIL — Method A not applicable: l₀,fi > 3.0 m";
                 }
@@ -1564,17 +2065,33 @@ namespace ColumnDesignCalc
             // First-order eccentricity e₀ ≤ emax = min(0.15h, 100 mm) per Cl 5.3.2 (UK)
             if (c.FireLoad.P > 0)
             {
-                double e0 = Math.Max(Math.Abs(c.FireLoad.MEdx), Math.Abs(c.FireLoad.MEdy)) / c.FireLoad.P * 1000.0;
+                double e0 =
+                    Math.Max(Math.Abs(c.FireLoad.MEdx), Math.Abs(c.FireLoad.MEdy))
+                    / c.FireLoad.P
+                    * 1000.0;
                 double emax = Math.Min(0.15 * Math.Min(c.LX, c.LY), 100.0);
                 if (e0 > emax)
                 {
                     if (!calcOnly)
                     {
-                        f1.Expression.Add(@"e_0 = max\left(M_{Ed,fi,x},M_{Ed,fi,y}\right) / N_{Ed,fi} = " + Math.Round(e0, 1) + " mm");
-                        f1.Expression.Add(@"e_{max} = min(0.15h, 100) = " + Math.Round(emax, 1) + " mm");
-                        f1.Expression.Add(@"Method A not applicable: e_0 > e_{max} (Cl 5.3.2). Use Annex B or Advanced method.");
+                        f1.Expression.Add(
+                            @"e_0 = max\left(M_{Ed,fi,x},M_{Ed,fi,y}\right) / N_{Ed,fi} = "
+                                + Math.Round(e0, 1)
+                                + " mm"
+                        );
+                        f1.Expression.Add(
+                            @"e_{max} = min(0.15h, 100) = " + Math.Round(emax, 1) + " mm"
+                        );
+                        f1.Expression.Add(
+                            @"Method A not applicable: e_0 > e_{max} (Cl 5.3.2). Use Annex B or Advanced method."
+                        );
                         f1.Status = CalcStatus.FAIL;
-                        f1.Conclusion = "FAIL — Method A not applicable: e₀ = " + Math.Round(e0, 1) + " mm > emax = " + Math.Round(emax, 1) + " mm";
+                        f1.Conclusion =
+                            "FAIL — Method A not applicable: e₀ = "
+                            + Math.Round(e0, 1)
+                            + " mm > emax = "
+                            + Math.Round(emax, 1)
+                            + " mm";
                     }
                     return false;
                 }
@@ -1587,24 +2104,35 @@ namespace ColumnDesignCalc
                 if (!calcOnly)
                 {
                     f1.Expression.Add(@"\rho = A_s / A_c = " + Math.Round(rho * 100, 1) + @"\%");
-                    f1.Expression.Add(@"Method A not applicable: \rho > 4\% (Cl 5.3.2). Use Annex B or Advanced method.");
+                    f1.Expression.Add(
+                        @"Method A not applicable: \rho > 4\% (Cl 5.3.2). Use Annex B or Advanced method."
+                    );
                     f1.Status = CalcStatus.FAIL;
-                    f1.Conclusion = "FAIL — Method A not applicable: ρ = " + Math.Round(rho * 100, 1) + "% > 4.0%";
+                    f1.Conclusion =
+                        "FAIL — Method A not applicable: ρ = "
+                        + Math.Round(rho * 100, 1)
+                        + "% > 4.0%";
                 }
                 return false;
             }
 
-            double Nrd = (c.GetSteelArea() * c.SteelGrade.Fy / gs + c.GetConcreteArea() * acc * c.ConcreteGrade.Fc / gc) / 1E3;
+            double Nrd =
+                (
+                    c.GetSteelArea() * c.SteelGrade.Fy / gs
+                    + c.GetConcreteArea() * acc * c.ConcreteGrade.Fc / gc
+                ) / 1E3;
             double mufi = c.FireLoad.P / Nrd;
             // Eurocode Table 5.2.1a
             double afi = 0;
             mufi = (mufi <= 0.35) ? 0.2 : ((mufi <= 0.6) ? 0.5 : (mufi <= 0.7 ? 0.7 : 2));
             if (mufi == 2)
             {
-                if(!calcOnly)
+                if (!calcOnly)
                 {
                     f1.Expression.Add(@"N_{Ed,fi} = " + Math.Round(c.FireLoad.P) + " kN");
-                    f1.Expression.Add(@"N_{Rd} = A_s f_{yd} + A_cf_{cd} = " + Math.Round(Nrd) + " kN");
+                    f1.Expression.Add(
+                        @"N_{Rd} = A_s f_{yd} + A_cf_{cd} = " + Math.Round(Nrd) + " kN"
+                    );
                     f1.Expression.Add(@"N_{Ed,fi} > 0.7 N_{Rd}");
 
                     f1.Status = CalcStatus.FAIL;
@@ -1612,15 +2140,23 @@ namespace ColumnDesignCalc
                 }
                 return false;
             }
-            if (fireTable.Count == 0) SetFireData();
-            List<FireData> fdata = fireTable.Where(x => x.mu == mufi && x.R == Column.R && x.sidesExposed == Column.SidesExposed).ToList();
+            if (fireTable.Count == 0)
+                SetFireData();
+            List<FireData> fdata = fireTable
+                .Where(x =>
+                    x.mu == mufi && x.R == Column.R && x.sidesExposed == Column.SidesExposed
+                )
+                .ToList();
             fdata = fdata.OrderByDescending(x => x.minDimension).ToList();
             switch (c.Shape)
             {
                 case (GeoShape.Rectangular):
                     for (int i = 0; i < fdata.Count; i++)
                     {
-                        if (Column.LX >= fdata[i].minDimension && Column.LY >= fdata[i].minDimension)
+                        if (
+                            Column.LX >= fdata[i].minDimension
+                            && Column.LY >= fdata[i].minDimension
+                        )
                         {
                             afi = fdata[i].axisDistance;
                             break;
@@ -1652,20 +2188,33 @@ namespace ColumnDesignCalc
             double cminb = Math.Max(Column.LinkDiameter, Column.BarDiameter - Column.LinkDiameter);
             double cnommin = Math.Max(afi - c.BarDiameter / 2.0 - c.LinkDiameter, cminb + 10);
 
-            if(!calcOnly)
+            if (!calcOnly)
             {
-                f1.Expression.Add(@"c_{min,b} = max\left(\phi_v,\phi-\phi_v\right) = " + cminb + "mm");
-                f1.Expression.Add(@"\mu_{fi}=0.7\frac{N_{Ed}}{N_{Rd}} \simeq " + Math.Round(mufi, 1));
+                f1.Expression.Add(
+                    @"c_{min,b} = max\left(\phi_v,\phi-\phi_v\right) = " + cminb + "mm"
+                );
+                f1.Expression.Add(
+                    @"\mu_{fi}=0.7\frac{N_{Ed}}{N_{Rd}} \simeq " + Math.Round(mufi, 1)
+                );
                 if (afi == 0)
                 {
                     f1.Status = CalcStatus.FAIL;
-                    f1.Conclusion = "FAIL --> minimum dimension is " + fireTable.Where(x => x.mu == mufi && x.R == Column.R).Min(x => x.minDimension) + " mm";
+                    f1.Conclusion =
+                        "FAIL --> minimum dimension is "
+                        + fireTable
+                            .Where(x => x.mu == mufi && x.R == Column.R)
+                            .Min(x => x.minDimension)
+                        + " mm";
                 }
                 else
                 {
                     f1.Expression.Add(@"a_{fi} = " + afi + " mm");
                     f1.Expression.Add(@"\Delta c_{dev} = 10 mm");
-                    f1.Expression.Add(@"c_{nom_{min}} = max \left(a_{fi} - \phi/2-\phi_v, c_{min,b} + \Delta c_{dev}\right) = " + cnommin + "mm");
+                    f1.Expression.Add(
+                        @"c_{nom_{min}} = max \left(a_{fi} - \phi/2-\phi_v, c_{min,b} + \Delta c_{dev}\right) = "
+                            + cnommin
+                            + "mm"
+                    );
                     if (c.CoverToLinks >= cnommin)
                     {
                         f1.Status = CalcStatus.PASS;
@@ -1693,9 +2242,11 @@ namespace ColumnDesignCalc
         public void UpdateFireID(bool newdesign = false)
         {
             Column c = Column;
-            
-            if (concreteData.Count == 0) SetConcreteData();
-            if (steelData.Count == 0) SetSteelData();
+
+            if (concreteData.Count == 0)
+                SetConcreteData();
+            if (steelData.Count == 0)
+                SetSteelData();
 
             c.UpdateTP(newdesign);
 
@@ -1715,7 +2266,6 @@ namespace ColumnDesignCalc
             //    ConcreteData cd_last = concreteData.First(x => x.Temp == c.TP.ContourPts[n_last].Level);
             //    Material concrete_last = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[n_last].Level, MatYpe.Concrete, cd_last.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd_last.Ec1, epsMax2: cd_last.Ecu1, dens: cd_last.density);
             //    composites.Add(new ConcreteSection(c.TP.ContourPts[n_last].Points.Distinct().ToList(), concrete_last));
-
 
             //    // Creation of the rebars
             //    double xspace = (c.LX - 2 * (c.CoverToLinks + c.LinkDiameter + c.BarDiameter / 2.0)) / (c.NRebarX - 1);
@@ -1817,7 +2367,6 @@ namespace ColumnDesignCalc
             //}
 
             BuildFireDiagramFromComposites(c, composites);
-
         }
 
         // Builds the 3D fire failure surface from a pre-assembled composites list
@@ -1835,19 +2384,59 @@ namespace ColumnDesignCalc
             for (int i = 1; i < c.TP.ContourPts.Count - 1; i++)
             {
                 ConcreteData cd = concreteData.First(x => x.Temp == c.TP.ContourPts[i].Level);
-                Material concrete = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[i].Level, MatYpe.Concrete, cd.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd.Ec1, epsMax2: cd.Ecu1, dens: cd.density);
-                composites.Add(new ConcreteSection(c.TP.ContourPts[i].Points.Where((p, index) => index % 5 == 0).ToList(), concrete));
+                Material concrete = new Material(
+                    c.ConcreteGrade.Name + "_" + c.TP.ContourPts[i].Level,
+                    MatYpe.Concrete,
+                    cd.k * 0.85 * c.ConcreteGrade.Fc / 1.5,
+                    0,
+                    c.ConcreteGrade.E,
+                    epsMax: cd.Ec1,
+                    epsMax2: cd.Ecu1,
+                    dens: cd.density
+                );
+                composites.Add(
+                    new ConcreteSection(
+                        c.TP.ContourPts[i].Points.Where((p, index) => index % 5 == 0).ToList(),
+                        concrete
+                    )
+                );
             }
             int n_last = c.TP.ContourPts.Count - 1;
             ConcreteData cd_last = concreteData.First(x => x.Temp == c.TP.ContourPts[n_last].Level);
-            Material concrete_last = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[n_last].Level, MatYpe.Concrete, cd_last.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd_last.Ec1, epsMax2: cd_last.Ecu1, dens: cd_last.density);
-            composites.Add(new ConcreteSection(c.TP.ContourPts[n_last].Points.Distinct().ToList(), concrete_last));
+            Material concrete_last = new Material(
+                c.ConcreteGrade.Name + "_" + c.TP.ContourPts[n_last].Level,
+                MatYpe.Concrete,
+                cd_last.k * 0.85 * c.ConcreteGrade.Fc / 1.5,
+                0,
+                c.ConcreteGrade.E,
+                epsMax: cd_last.Ec1,
+                epsMax2: cd_last.Ecu1,
+                dens: cd_last.density
+            );
+            composites.Add(
+                new ConcreteSection(
+                    c.TP.ContourPts[n_last].Points.Distinct().ToList(),
+                    concrete_last
+                )
+            );
             for (int i = 0; i < c.Nrebars; i++)
             {
                 double temp = c.GetRebarTemp(new MWPoint2D(c.RebarsPos[i].X, c.RebarsPos[i].Y));
                 SteelData sd = steelData.First(s => s.Temp == temp);
-                Material steel = new Material(c.SteelGrade.Name, MatYpe.Steel, sd.kf * c.SteelGrade.Fy / gs, sd.kf * c.SteelGrade.Fy / gs, sd.kE * c.SteelGrade.E);
-                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(c.RebarsPos[i].X, c.RebarsPos[i].Y), Math.PI * Math.Pow(c.BarDiameter / 2.0, 2), steel));
+                Material steel = new Material(
+                    c.SteelGrade.Name,
+                    MatYpe.Steel,
+                    sd.kf * c.SteelGrade.Fy / gs,
+                    sd.kf * c.SteelGrade.Fy / gs,
+                    sd.kE * c.SteelGrade.E
+                );
+                composites.Add(
+                    new Rebar(
+                        MWPoint2D.Point2DByCoordinates(c.RebarsPos[i].X, c.RebarsPos[i].Y),
+                        Math.PI * Math.Pow(c.BarDiameter / 2.0, 2),
+                        steel
+                    )
+                );
             }
             return composites;
         }
@@ -1858,26 +2447,45 @@ namespace ColumnDesignCalc
         {
             double rLX = col.LX - 2 * dX;
             double rLY = col.LY - 2 * dY;
-            Material concrete = new Material(col.ConcreteGrade.Name + "_iso500", MatYpe.Concrete,
-                acc * col.ConcreteGrade.Fc / gc, 0, col.ConcreteGrade.E,
-                epsMax: 0.0035, epsMax2: 0.00175, dens: col.ConcreteGrade.Density);
+            Material concrete = new Material(
+                col.ConcreteGrade.Name + "_iso500",
+                MatYpe.Concrete,
+                acc * col.ConcreteGrade.Fc / gc,
+                0,
+                col.ConcreteGrade.E,
+                epsMax: 0.0035,
+                epsMax2: 0.00175,
+                dens: col.ConcreteGrade.Density
+            );
             var rectPoints = new List<MWPoint2D>
             {
                 new MWPoint2D(-rLX / 2, -rLY / 2),
-                new MWPoint2D( rLX / 2, -rLY / 2),
-                new MWPoint2D( rLX / 2,  rLY / 2),
-                new MWPoint2D(-rLX / 2,  rLY / 2)
+                new MWPoint2D(rLX / 2, -rLY / 2),
+                new MWPoint2D(rLX / 2, rLY / 2),
+                new MWPoint2D(-rLX / 2, rLY / 2),
             };
             var composites = new List<Composite>();
             composites.Add(new ConcreteSection(rectPoints, concrete));
             for (int i = 0; i < col.Nrebars; i++)
             {
-                double temp = col.GetRebarTemp(new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y));
+                double temp = col.GetRebarTemp(
+                    new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y)
+                );
                 SteelData sd = steelData.First(s => s.Temp == temp);
-                Material steel = new Material(col.SteelGrade.Name, MatYpe.Steel,
-                    sd.kf * col.SteelGrade.Fy / gs, sd.kf * col.SteelGrade.Fy / gs, sd.kE * col.SteelGrade.E);
-                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
-                    Math.PI * Math.Pow(col.BarDiameter / 2.0, 2), steel));
+                Material steel = new Material(
+                    col.SteelGrade.Name,
+                    MatYpe.Steel,
+                    sd.kf * col.SteelGrade.Fy / gs,
+                    sd.kf * col.SteelGrade.Fy / gs,
+                    sd.kE * col.SteelGrade.E
+                );
+                composites.Add(
+                    new Rebar(
+                        MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
+                        Math.PI * Math.Pow(col.BarDiameter / 2.0, 2),
+                        steel
+                    )
+                );
             }
             return composites;
         }
@@ -1888,26 +2496,45 @@ namespace ColumnDesignCalc
         {
             double rLX = col.LX - 2 * az;
             double rLY = col.LY - 2 * az;
-            Material concrete = new Material(col.ConcreteGrade.Name + "_zone", MatYpe.Concrete,
-                acc * col.ConcreteGrade.Fc / gc, 0, col.ConcreteGrade.E,
-                epsMax: 0.0035, epsMax2: 0.00175, dens: col.ConcreteGrade.Density);
+            Material concrete = new Material(
+                col.ConcreteGrade.Name + "_zone",
+                MatYpe.Concrete,
+                acc * col.ConcreteGrade.Fc / gc,
+                0,
+                col.ConcreteGrade.E,
+                epsMax: 0.0035,
+                epsMax2: 0.00175,
+                dens: col.ConcreteGrade.Density
+            );
             var rectPoints = new List<MWPoint2D>
             {
                 new MWPoint2D(-rLX / 2, -rLY / 2),
-                new MWPoint2D( rLX / 2, -rLY / 2),
-                new MWPoint2D( rLX / 2,  rLY / 2),
-                new MWPoint2D(-rLX / 2,  rLY / 2)
+                new MWPoint2D(rLX / 2, -rLY / 2),
+                new MWPoint2D(rLX / 2, rLY / 2),
+                new MWPoint2D(-rLX / 2, rLY / 2),
             };
             var composites = new List<Composite>();
             composites.Add(new ConcreteSection(rectPoints, concrete));
             for (int i = 0; i < col.Nrebars; i++)
             {
-                double temp = col.GetRebarTemp(new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y));
+                double temp = col.GetRebarTemp(
+                    new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y)
+                );
                 SteelData sd = steelData.First(s => s.Temp == temp);
-                Material steel = new Material(col.SteelGrade.Name, MatYpe.Steel,
-                    sd.kf * col.SteelGrade.Fy / gs, sd.kf * col.SteelGrade.Fy / gs, sd.kE * col.SteelGrade.E);
-                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
-                    Math.PI * Math.Pow(col.BarDiameter / 2.0, 2), steel));
+                Material steel = new Material(
+                    col.SteelGrade.Name,
+                    MatYpe.Steel,
+                    sd.kf * col.SteelGrade.Fy / gs,
+                    sd.kf * col.SteelGrade.Fy / gs,
+                    sd.kE * col.SteelGrade.E
+                );
+                composites.Add(
+                    new Rebar(
+                        MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
+                        Math.PI * Math.Pow(col.BarDiameter / 2.0, 2),
+                        steel
+                    )
+                );
             }
             return composites;
         }
@@ -1915,7 +2542,8 @@ namespace ColumnDesignCalc
         public double[] GetEmbodiedCarbon()
         {
             Column c = Column;
-            if (CarbonData.Count == 0) InitializeCarbonData();
+            if (CarbonData.Count == 0)
+                InitializeCarbonData();
             double Fc = c.ConcreteGrade.Fc;
 
             double rebarCarbon = Math.Round(1.46 * c.SteelVol() / 1E9 * steelVolMass, 1);
@@ -1948,19 +2576,33 @@ namespace ColumnDesignCalc
                 var yinf = CarbonData.Reverse().First(x => x.Key < Fc).Value;
                 concreteRatio = yinf + (ysup - yinf) / (xsup - xinf) * (Fc - xinf);
             }
-            double concreteCarbon = Math.Round(concreteRatio * c.ConcreteVol() / 1E9 * concreteVolMass, 1);
+            double concreteCarbon = Math.Round(
+                concreteRatio * c.ConcreteVol() / 1E9 * concreteVolMass,
+                1
+            );
 
             return new double[] { concreteCarbon, rebarCarbon, concreteCarbon + rebarCarbon };
-
         }
 
         public double[] GetCost()
         {
             Column c = Column;
-            if (SteelCosts.Count == 0) InitializeSteelCosts();
-            if (ConcreteCosts.Count == 0) InitializeConcreteCosts();
-            double steel = c.SteelVol() / 1e9 * steelVolMass / 1e3 * SteelCosts.FirstOrDefault(x => x.Key == c.BarDiameter).Value[0];
-            double concrete = c.ConcreteVol() / 1e9 * ConcreteCosts.FirstOrDefault(x => x.Key == Math.Round(c.ConcreteGrade.Fc)).Value[0];
+            if (SteelCosts.Count == 0)
+                InitializeSteelCosts();
+            if (ConcreteCosts.Count == 0)
+                InitializeConcreteCosts();
+            double steel =
+                c.SteelVol()
+                / 1e9
+                * steelVolMass
+                / 1e3
+                * SteelCosts.FirstOrDefault(x => x.Key == c.BarDiameter).Value[0];
+            double concrete =
+                c.ConcreteVol()
+                / 1e9
+                * ConcreteCosts.FirstOrDefault(x => x.Key == Math.Round(c.ConcreteGrade.Fc)).Value[
+                    0
+                ];
             double formwork = c.GetPerimeter() * c.Length * 45 / 1e6;
 
             return new double[] { concrete, steel, formwork, steel + concrete + formwork };
@@ -1979,17 +2621,22 @@ namespace ColumnDesignCalc
                         var line = reader.ReadLine();
                         var values = line.Split(',');
 
-                        fireTable.Add(new FireData(
-                            Convert.ToInt32(values[0]),
-                            Convert.ToDouble(values[1]),
-                            Convert.ToInt32(values[2]),
-                            Convert.ToInt32(values[3]),
-                            (FireExposition)Enum.Parse(typeof(FireExposition), values[4])
-                            ));
+                        fireTable.Add(
+                            new FireData(
+                                Convert.ToInt32(values[0]),
+                                Convert.ToDouble(values[1]),
+                                Convert.ToInt32(values[2]),
+                                Convert.ToInt32(values[3]),
+                                (FireExposition)Enum.Parse(typeof(FireExposition), values[4])
+                            )
+                        );
                     }
                 }
             }
-            catch (Exception ex) { Console.WriteLine(ex.Message); }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
         }
 
         public void SetConcreteData()
@@ -2006,19 +2653,23 @@ namespace ColumnDesignCalc
                         var line = reader.ReadLine();
                         var values = line.Split(',');
 
-                        concreteData.Add(new ConcreteData(
-                            Convert.ToDouble(values[0]), 
-                            Convert.ToDouble(values[1]), 
-                            Convert.ToDouble(values[2]),
-                            Convert.ToDouble(values[3]),
-                            (AggregateType)Enum.Parse(typeof(AggregateType),values[4]),
-                            d * Convert.ToDouble(values[5])
-                            ));
+                        concreteData.Add(
+                            new ConcreteData(
+                                Convert.ToDouble(values[0]),
+                                Convert.ToDouble(values[1]),
+                                Convert.ToDouble(values[2]),
+                                Convert.ToDouble(values[3]),
+                                (AggregateType)Enum.Parse(typeof(AggregateType), values[4]),
+                                d * Convert.ToDouble(values[5])
+                            )
+                        );
                     }
                 }
             }
-            catch (Exception ex) { Console.WriteLine(ex.Message); }
-
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
         }
 
         public void SetSteelData()
@@ -2034,11 +2685,20 @@ namespace ColumnDesignCalc
                         var line = reader.ReadLine();
                         var values = line.Split(',');
 
-                        steelData.Add(new SteelData(Convert.ToDouble(values[0]), Convert.ToDouble(values[1]), Convert.ToDouble(values[2])));
+                        steelData.Add(
+                            new SteelData(
+                                Convert.ToDouble(values[0]),
+                                Convert.ToDouble(values[1]),
+                                Convert.ToDouble(values[2])
+                            )
+                        );
                     }
                 }
             }
-            catch (Exception ex) { Console.WriteLine(ex.Message); }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
+            }
         }
 
         private void InitializeCarbonData()
@@ -2076,11 +2736,7 @@ namespace ColumnDesignCalc
         {
             Console.WriteLine("GenerateFormulae entered");
             var image = generateImage();
-            Expressions.Insert(0, new Formula
-            {
-                Narrative = "Geometry:",
-                Image = image[0],
-            });
+            Expressions.Insert(0, new Formula { Narrative = "Geometry:", Image = image[0] });
             return Expressions;
         }
 
@@ -2091,13 +2747,18 @@ namespace ColumnDesignCalc
             Column c = Column;
 
             DisplayDataSet dataset = DisplayDataSet.GetDisplayDataSet();
-            dataset.AddFormattingInstruction("ColumnOutline",
-                                             new SkiaSharp.SKPaint { StrokeWidth = 2, Color = SkiaSharp.SKColors.Gray },
-                                             new SkiaSharp.SKPaint { StrokeWidth = 6, Color = SkiaSharp.SKColors.Transparent });
-            dataset.AddFormattingInstruction("Rebar",
-                                             new SkiaSharp.SKPaint { StrokeWidth = 2, Color = SkiaSharp.SKColors.Brown },
-                                             new SkiaSharp.SKPaint { StrokeWidth = 15, Color = SkiaSharp.SKColors.Transparent });
-            StructuralDrawing2D.StructuralDrawing2D drawing = new StructuralDrawing2D.StructuralDrawing2D(dataset);
+            dataset.AddFormattingInstruction(
+                "ColumnOutline",
+                new SkiaSharp.SKPaint { StrokeWidth = 2, Color = SkiaSharp.SKColors.Gray },
+                new SkiaSharp.SKPaint { StrokeWidth = 6, Color = SkiaSharp.SKColors.Transparent }
+            );
+            dataset.AddFormattingInstruction(
+                "Rebar",
+                new SkiaSharp.SKPaint { StrokeWidth = 2, Color = SkiaSharp.SKColors.Brown },
+                new SkiaSharp.SKPaint { StrokeWidth = 15, Color = SkiaSharp.SKColors.Transparent }
+            );
+            StructuralDrawing2D.StructuralDrawing2D drawing =
+                new StructuralDrawing2D.StructuralDrawing2D(dataset);
 
             // axis
             var pathX = new SkiaSharp.SKPath();
@@ -2112,7 +2773,12 @@ namespace ColumnDesignCalc
 
             // column shape
             var path = new SkiaSharp.SKPath();
-            var rect = new SkiaSharp.SKRect((float)(-c.LX / 2 * sf), (float)(c.LY / 2 * sf), (float)(c.LX / 2 * sf), (float)(-c.LY / 2 * sf));
+            var rect = new SkiaSharp.SKRect(
+                (float)(-c.LX / 2 * sf),
+                (float)(c.LY / 2 * sf),
+                (float)(c.LX / 2 * sf),
+                (float)(-c.LY / 2 * sf)
+            );
             path.AddRect(rect);
             drawing.AddElement("ColumnOutline", path, true);
 
@@ -2122,8 +2788,10 @@ namespace ColumnDesignCalc
             drawing.AddText(new DrawingText("Y", 0, drawing.GetBounds().Bottom + 50, 25));
 
             // rebars
-            double dx = (c.LX - 2 * (c.CoverToLinks + c.LinkDiameter) - c.BarDiameter) / (c.NRebarX - 1);
-            double dy = (c.LY - 2 * (c.CoverToLinks + c.LinkDiameter) - c.BarDiameter) / (c.NRebarY - 1);
+            double dx =
+                (c.LX - 2 * (c.CoverToLinks + c.LinkDiameter) - c.BarDiameter) / (c.NRebarX - 1);
+            double dy =
+                (c.LY - 2 * (c.CoverToLinks + c.LinkDiameter) - c.BarDiameter) / (c.NRebarY - 1);
 
             for (int i = 0; i < c.NRebarX; i++)
             {
@@ -2133,15 +2801,20 @@ namespace ColumnDesignCalc
                     {
                         var pathR = new SkiaSharp.SKPath();
 
-                        double x = c.CoverToLinks + c.LinkDiameter + c.BarDiameter / 2 + i * dx - c.LX / 2;
-                        double y = c.CoverToLinks + c.LinkDiameter + c.BarDiameter / 2 + j * dy - c.LY / 2;
-                        pathR.AddCircle((float)(x * sf), (float)(y * sf), (float)(c.BarDiameter / 2 * sf));
+                        double x =
+                            c.CoverToLinks + c.LinkDiameter + c.BarDiameter / 2 + i * dx - c.LX / 2;
+                        double y =
+                            c.CoverToLinks + c.LinkDiameter + c.BarDiameter / 2 + j * dy - c.LY / 2;
+                        pathR.AddCircle(
+                            (float)(x * sf),
+                            (float)(y * sf),
+                            (float)(c.BarDiameter / 2 * sf)
+                        );
 
                         drawing.AddElement("Rebar", pathR, true);
                     }
                 }
             }
-
 
             var bitmap = drawing.GenerateBitmapImage(600, 600, 100);
             return new List<SkiaSharp.SKBitmap> { bitmap };
@@ -2159,12 +2832,42 @@ namespace ColumnDesignCalc
             MWMesh loadStateMesh = new MWMesh();
 
             double size = 100;
-            loadStateMesh.addNode(c.SelectedLoad.MEdx - size, c.SelectedLoad.MEdy - size, -c.SelectedLoad.P, new MWPoint2D(0.5, 0.5));
-            loadStateMesh.addNode(c.SelectedLoad.MEdx - size, c.SelectedLoad.MEdy + size, -c.SelectedLoad.P, new MWPoint2D(0.5, 0.5));
-            loadStateMesh.addNode(c.SelectedLoad.MEdx + size, c.SelectedLoad.MEdy + size, -c.SelectedLoad.P, new MWPoint2D(0.5, 0.5));
-            loadStateMesh.addNode(c.SelectedLoad.MEdx + size, c.SelectedLoad.MEdy - size, -c.SelectedLoad.P, new MWPoint2D(0.5, 0.5));
-            loadStateMesh.addNode(c.SelectedLoad.MEdx, c.SelectedLoad.MEdy, -c.SelectedLoad.P - size, new MWPoint2D(0.5, 0.5));
-            loadStateMesh.addNode(c.SelectedLoad.MEdx, c.SelectedLoad.MEdy, -c.SelectedLoad.P + size, new MWPoint2D(0.5, 0.5));
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx - size,
+                c.SelectedLoad.MEdy - size,
+                -c.SelectedLoad.P,
+                new MWPoint2D(0.5, 0.5)
+            );
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx - size,
+                c.SelectedLoad.MEdy + size,
+                -c.SelectedLoad.P,
+                new MWPoint2D(0.5, 0.5)
+            );
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx + size,
+                c.SelectedLoad.MEdy + size,
+                -c.SelectedLoad.P,
+                new MWPoint2D(0.5, 0.5)
+            );
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx + size,
+                c.SelectedLoad.MEdy - size,
+                -c.SelectedLoad.P,
+                new MWPoint2D(0.5, 0.5)
+            );
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx,
+                c.SelectedLoad.MEdy,
+                -c.SelectedLoad.P - size,
+                new MWPoint2D(0.5, 0.5)
+            );
+            loadStateMesh.addNode(
+                c.SelectedLoad.MEdx,
+                c.SelectedLoad.MEdy,
+                -c.SelectedLoad.P + size,
+                new MWPoint2D(0.5, 0.5)
+            );
 
             List<int[]> indicesList2 = new List<int[]>();
             indicesList2.Add(new int[] { 5, 1, 0 });
@@ -2200,7 +2903,7 @@ namespace ColumnDesignCalc
                 {
                     c.diagramVertices.IndexOf(f.Points[0]),
                     c.diagramVertices.IndexOf(f.Points[1]),
-                    c.diagramVertices.IndexOf(f.Points[2])
+                    c.diagramVertices.IndexOf(f.Points[2]),
                 };
                 indicesList.Add(indices);
             }
@@ -2238,25 +2941,98 @@ namespace ColumnDesignCalc
             for (int i = 0; i < xAxisMarks.Item3; i++)
             {
                 double s = xAxisMarks.Item1 + xAxisMarks.Item2 * i;
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(s, minPoint.Y - axisOverun, 0), new MWPoint3D(s, maxPoint.Y + axisOverun, 0), 1, 5));
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(s, 0, minPoint.Z - axisOverun), new MWPoint3D(s, 0, maxPoint.Z + axisOverun), 1, 5));
-                myID.Text.Add(new MWText3D(s.ToString() + "kNm", new MWPoint3D(s, 0, maxPoint.Z + axisOverun), new MWVector3D(0, 0, 1), 50, new MWVector3D(-1, 0, 0)));
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(s, minPoint.Y - axisOverun, 0),
+                        new MWPoint3D(s, maxPoint.Y + axisOverun, 0),
+                        1,
+                        5
+                    )
+                );
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(s, 0, minPoint.Z - axisOverun),
+                        new MWPoint3D(s, 0, maxPoint.Z + axisOverun),
+                        1,
+                        5
+                    )
+                );
+                myID.Text.Add(
+                    new MWText3D(
+                        s.ToString() + "kNm",
+                        new MWPoint3D(s, 0, maxPoint.Z + axisOverun),
+                        new MWVector3D(0, 0, 1),
+                        50,
+                        new MWVector3D(-1, 0, 0)
+                    )
+                );
             }
             for (int i = 0; i < yAxisMarks.Item3; i++)
             {
                 double s = yAxisMarks.Item1 + yAxisMarks.Item2 * i;
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(minPoint.X - axisOverun, s, 0), new MWPoint3D(maxPoint.X + axisOverun, s, 0), 1, 5));
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(0, s, minPoint.Z - axisOverun), new MWPoint3D(0, s, maxPoint.Z + axisOverun), 1, 5));
-                myID.Text.Add(new MWText3D(s.ToString() + "kNm", new MWPoint3D(0, s, maxPoint.Z + axisOverun), new MWVector3D(0, 0, 1), 50, new MWVector3D(0, -1, 0)));
-
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(minPoint.X - axisOverun, s, 0),
+                        new MWPoint3D(maxPoint.X + axisOverun, s, 0),
+                        1,
+                        5
+                    )
+                );
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(0, s, minPoint.Z - axisOverun),
+                        new MWPoint3D(0, s, maxPoint.Z + axisOverun),
+                        1,
+                        5
+                    )
+                );
+                myID.Text.Add(
+                    new MWText3D(
+                        s.ToString() + "kNm",
+                        new MWPoint3D(0, s, maxPoint.Z + axisOverun),
+                        new MWVector3D(0, 0, 1),
+                        50,
+                        new MWVector3D(0, -1, 0)
+                    )
+                );
             }
             for (int i = 0; i < zAxisMarks.Item3; i++)
             {
                 double s = zAxisMarks.Item1 + zAxisMarks.Item2 * i;
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(minPoint.X - axisOverun, 0, s), new MWPoint3D(maxPoint.X + axisOverun, 0, s), 1, 5));
-                axisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(0, minPoint.Y - axisOverun, s), new MWPoint3D(0, maxPoint.Y + axisOverun, s), 1, 5));
-                myID.Text.Add(new MWText3D(s.ToString() + "kN", new MWPoint3D(maxPoint.X + axisOverun, 0, s), new MWVector3D(1, 0, 0), 50, new MWVector3D(0, 0, 1)));
-                myID.Text.Add(new MWText3D(s.ToString() + "kN", new MWPoint3D(0, maxPoint.Y + axisOverun, s), new MWVector3D(0, 1, 0), 50, new MWVector3D(0, 0, 1)));
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(minPoint.X - axisOverun, 0, s),
+                        new MWPoint3D(maxPoint.X + axisOverun, 0, s),
+                        1,
+                        5
+                    )
+                );
+                axisMeshes.Add(
+                    MWMesh.makeExtrudedPolygon(
+                        new MWPoint3D(0, minPoint.Y - axisOverun, s),
+                        new MWPoint3D(0, maxPoint.Y + axisOverun, s),
+                        1,
+                        5
+                    )
+                );
+                myID.Text.Add(
+                    new MWText3D(
+                        s.ToString() + "kN",
+                        new MWPoint3D(maxPoint.X + axisOverun, 0, s),
+                        new MWVector3D(1, 0, 0),
+                        50,
+                        new MWVector3D(0, 0, 1)
+                    )
+                );
+                myID.Text.Add(
+                    new MWText3D(
+                        s.ToString() + "kN",
+                        new MWPoint3D(0, maxPoint.Y + axisOverun, s),
+                        new MWVector3D(0, 1, 0),
+                        50,
+                        new MWVector3D(0, 0, 1)
+                    )
+                );
             }
             foreach (var mesh in axisMeshes)
             {
@@ -2264,13 +3040,48 @@ namespace ColumnDesignCalc
                 myID.Meshes.Add(mesh);
             }
 
-            myID.Text.Add(new MWText3D("3D Interaction Diagram", new MWPoint3D(0, 0, maxPoint.Z + 2000), new MWVector3D(1, 0, 0), 200));
-            myID.Text.Add(new MWText3D("The green octahedron represents current design", new MWPoint3D(0, 0, maxPoint.Z + 1800), new MWVector3D(1, 0, 0), 100));
+            myID.Text.Add(
+                new MWText3D(
+                    "3D Interaction Diagram",
+                    new MWPoint3D(0, 0, maxPoint.Z + 2000),
+                    new MWVector3D(1, 0, 0),
+                    200
+                )
+            );
+            myID.Text.Add(
+                new MWText3D(
+                    "The green octahedron represents current design",
+                    new MWPoint3D(0, 0, maxPoint.Z + 1800),
+                    new MWVector3D(1, 0, 0),
+                    100
+                )
+            );
 
             List<MWMesh> mainAxisMeshes = new List<MWMesh>();
-            mainAxisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(minPoint.X - 1000, 0, 0), new MWPoint3D(maxPoint.X + 1000, 0, 0), 5, 5));
-            mainAxisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(0, minPoint.Y - 1000, 0), new MWPoint3D(0, maxPoint.Y + 1000, 0), 5, 5));
-            mainAxisMeshes.Add(MWMesh.makeExtrudedPolygon(new MWPoint3D(0, 0, minPoint.Z - 1000), new MWPoint3D(0, 0, maxPoint.Z + 1000), 5, 5));
+            mainAxisMeshes.Add(
+                MWMesh.makeExtrudedPolygon(
+                    new MWPoint3D(minPoint.X - 1000, 0, 0),
+                    new MWPoint3D(maxPoint.X + 1000, 0, 0),
+                    5,
+                    5
+                )
+            );
+            mainAxisMeshes.Add(
+                MWMesh.makeExtrudedPolygon(
+                    new MWPoint3D(0, minPoint.Y - 1000, 0),
+                    new MWPoint3D(0, maxPoint.Y + 1000, 0),
+                    5,
+                    5
+                )
+            );
+            mainAxisMeshes.Add(
+                MWMesh.makeExtrudedPolygon(
+                    new MWPoint3D(0, 0, minPoint.Z - 1000),
+                    new MWPoint3D(0, 0, maxPoint.Z + 1000),
+                    5,
+                    5
+                )
+            );
             foreach (var mesh in mainAxisMeshes)
             {
                 mesh.Brush = new MWBrush(255, 0, 255, 255);
@@ -2311,27 +3122,30 @@ namespace ColumnDesignCalc
             string path = DataPath + "ConcreteGrades.csv";
             try
             {
-                using(var reader = new StreamReader(path))
+                using (var reader = new StreamReader(path))
                 {
                     reader.ReadLine();
-                    while(!reader.EndOfStream)
+                    while (!reader.EndOfStream)
                     {
                         var line = reader.ReadLine();
                         var values = line.Split(',');
 
-                        ConcreteGrades.Add(new Concrete(values[0], Convert.ToDouble(values[1]), Convert.ToDouble(values[2])));
+                        ConcreteGrades.Add(
+                            new Concrete(
+                                values[0],
+                                Convert.ToDouble(values[1]),
+                                Convert.ToDouble(values[2])
+                            )
+                        );
                     }
                 }
                 Console.WriteLine("concrete grades ok");
             }
-            catch(Exception ex) 
+            catch (Exception ex)
             {
                 Console.WriteLine("concrete grades problem");
                 Console.WriteLine(ex.Message);
             }
         }
-
-        
-
     }
 }
