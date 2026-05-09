@@ -481,7 +481,7 @@ namespace ColumnDesign
             MyNID.Series.Add(s3);
             MyNID.Series.Add(sp3);
 
-            if (column.FireDesignMethod == FDesignMethod.Advanced)
+            if (column.fireMxMyPts?.Count > 0)
             {
                 LineSeries spf1 = new LineSeries()
                 {

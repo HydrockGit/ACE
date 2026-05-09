@@ -64,6 +64,7 @@ namespace ColumnDesignCalc
         CalcDouble LinkSpacing;
 
         CalcDouble CapacityCheckO;
+        CalcDouble CapacityCheckO_Fire;
 
         CalcDouble ConcreteCarbon;
         CalcDouble RebarCarbon;
@@ -148,6 +149,7 @@ namespace ColumnDesignCalc
             SpacingCheck = outputValues.CreateBoolCalcValue("Spacing Check", "", "", false);
             CapacityCheck = outputValues.CreateBoolCalcValue("Capacity Check", "", "", false);
             CapacityCheckO = outputValues.CreateDoubleCalcValue("Capacity Util", "", "", 0);
+            CapacityCheckO_Fire = outputValues.CreateDoubleCalcValue("Fire Util", "", "%", 0);
 
             ConcreteCarbon = outputValues.CreateDoubleCalcValue("Concrete carbon", "", @"kg\text{ } CO_2", 0);
             RebarCarbon = outputValues.CreateDoubleCalcValue("Rebar carbon", "", @"kg\text{ } CO_2", 0);
@@ -310,6 +312,7 @@ namespace ColumnDesignCalc
 
                 Column.GetUtilisation();
                 CapacityCheckO.Value = Column.Util3D;
+                CapacityCheckO_Fire.Value = Column.Util3D_Fire >= 0 ? Math.Round(Column.Util3D_Fire * 100, 1) : -1;
 
             }
         }
@@ -1194,110 +1197,56 @@ namespace ColumnDesignCalc
             return (false, null);
         }
 
+        // Zone Method for rectangular columns — EN 1992-1-2 Annex B.2
         public (bool, Formula) CheckFireZoneMethod_Rectangular(bool allLoads = false, bool newdesign = false, bool calcOnly = false)
         {
             Column col = Column;
             if (newdesign || (!col.TP?.TempMap.Keys.Contains(col.R) ?? true))
-            {
                 col.GetTP();
-            }
 
-            col.TP.GetContours(col.R, col.Shape.ToString(),col);
+            col.TP.GetContours(col.R, col.Shape.ToString(), col);
 
             if (steelData.Count == 0) SetSteelData();
             if (concreteData.Count == 0) SetConcreteData();
 
+            // Compute az per Annex B.2 Eq B.13/B.14
             int nDiv = 5;
             double w = (col.LX <= col.LY) ? col.LX / 2 : col.LY / 2;
             double e = w / nDiv;
-
             double sumK = 0;
-
             for (int i = 0; i < nDiv; i++)
             {
                 double x = (col.LX <= col.LY) ? -col.LX / 2 + (i + 0.5) * e : 0;
                 double y = (col.LY < col.LX) ? -col.LY / 2 + (i + 0.5) * e : 0;
-
                 double temp = col.getTemp(new MWPoint2D(x, y));
                 sumK += concreteData.First(c => c.Temp == temp).k;
             }
             double kcm = (1 - 0.2 / nDiv) / nDiv * sumK;
             double kctm = concreteData.First(c => c.Temp == col.getTemp(new MWPoint2D(0, 0))).k;
+            double az = w * (1 - Math.Pow(kcm / kctm, 1.3));
 
-            double az = w * (1 - Math.Pow((kcm / kctm), 1.3));
-
-            double NRfi = (col.LX - 2 * az) * (col.LY - 2 * az) * 0.85 * col.ConcreteGrade.Fc / 1.5 / 1e3;
-
-            double xspace = (col.LX - 2 * (col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0)) / (col.NRebarX - 1);
-            double yspace = (col.LY - 2 * (col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0)) / (col.NRebarY - 1);
-            double area = Math.PI * Math.Pow(col.BarDiameter / 2, 2) / 1e6;
-            for (int i = 0; i < col.NRebarX; i++)
-            {
-                var x = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * xspace - col.LX / 2;
-                for (int j = 0; j < col.NRebarY; j++)
-                {
-                    var y = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + j * yspace - col.LY / 2;
-                    if (i == 0 || i == col.NRebarX - 1 || j == 0 || j == col.NRebarY - 1)
-                    {
-
-                        double temp = col.getTemp(new MWPoint2D(x, y));
-                        SteelData sd = steelData.First(s => s.Temp == temp);
-                        NRfi += area * col.SteelGrade.Fy / 1.15 * 1e3 * sd.kf;
-                    }
-                }
-            }
-
-            // check moments
-            double Mx = 0;
-            double My = 0;
-
-            double As = Math.Pow(col.BarDiameter / 2, 2) * Math.PI / 1e6;
-
-            double As1Fsd = 0;
-            var yy = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.LY / 2;
-            for (int i = 0; i < col.NRebarX; i++)
-            {
-                var x = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * xspace - col.LX / 2;
-                double temp = col.getTemp(new MWPoint2D(x, yy));
-                As1Fsd += As * col.SteelGrade.Fy / gs * steelData.First(s => s.Temp == temp).kf;
-            }
-            double X = As1Fsd / (col.LX - 2 * az) / (acc * col.ConcreteGrade.Fc / gc);
-
-            Mx = As1Fsd * Math.Abs(yy - (col.LY / 2 - X / 2)) + As1Fsd * (col.LY - 2 * yy);
-
-            As1Fsd = 0;
-            var xx = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.LX / 2;
-            for (int i = 0; i < col.NRebarY; i++)
-            {
-                var y = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * yspace - col.LY / 2;
-                double temp = col.getTemp(new MWPoint2D(xx, y));
-                As1Fsd += As * col.SteelGrade.Fy / gs * steelData.First(s => s.Temp == temp).kf;
-            }
-            X = As1Fsd / (col.LY - 2 * az) / (acc * col.ConcreteGrade.Fc / gc);
-
-            My = As1Fsd * Math.Abs(xx - (col.LX / 2 - X / 2)) + As1Fsd * (col.LX - 2 * xx);
-
-            // Expressions
-            bool res = (NRfi > col.FireLoad.P && Mx > col.FireLoad.MEdx && My > col.FireLoad.MEdy);
+            // Build 3D fire failure surface for the az-reduced section and check demand point
+            BuildFireDiagramFromComposites(col, BuildZoneComposites(col, az));
+            col.GetFireUtilisation();
+            bool res = col.CheckIsInsideFireID();
 
             if (!calcOnly)
             {
                 Formula f = new Formula();
                 f.Narrative = "Nominal cover for fire and bond requirements";
                 f.Expression = new List<string>();
-                f.Ref = "EN1992-1-2 ANNEX B.1";
+                f.Ref = "EN1992-1-2 Annex B.2";
                 f.Expression.Add(@"ZoneMethod");
+                f.Expression.Add(@"k_{c,m} = " + Math.Round(kcm, 3));
+                f.Expression.Add(@"k_{c}(T_M) = " + Math.Round(kctm, 3));
                 f.Expression.Add(@"a_z = " + Math.Round(az) + " mm");
-                f.Expression.Add(@"N_{R,fi} = (L_x - 2 a_z)(L_y - 2 a_z)f_{cd} + A_s\times f_{yd,fi}= " + Math.Round(NRfi) + " kN");
+                f.Expression.Add(@"Reduced section: " + Math.Round(col.LX - 2 * az) + " \times " + Math.Round(col.LY - 2 * az) + " mm");
                 f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
-                f.Expression.Add(@"M_{xR,fi} = " + Math.Round(Mx) + " kN.m");
-                f.Expression.Add(@"M_{xd,fi} = " + Math.Round(col.FireLoad.MEdx) + "kN.m");
-                f.Expression.Add(@"M_{yR,fi} = " + Math.Round(My) + " kN.m");
-                f.Expression.Add(@"M_{yd,fi} = " + Math.Round(col.FireLoad.MEdy) + "kN.m");
-
+                f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
+                f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
+                f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + " %");
                 f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
                 f.Conclusion = res ? "PASS" : "FAIL";
-
                 return (res, f);
             }
 
@@ -1323,7 +1272,7 @@ namespace ColumnDesignCalc
             return (false, null);
         }
 
-        // Isotherm 500 method for rectangular columns
+        // Isotherm 500 method for rectangular columns — EN 1992-1-2 Annex B.1
         public (bool, Formula) CheckFireIsotherm500_Rectangular(bool newdesign = false)
         {
             Column col = Column;
@@ -1333,99 +1282,35 @@ namespace ColumnDesignCalc
             col.TP.GetContours(col.R, GeoShape.Rectangular.ToString());
 
             if (steelData.Count == 0) SetSteelData();
+            if (concreteData.Count == 0) SetConcreteData();
 
-
-            // AR: Distance to the Isotherm Boundary
-
+            // Distance to the 500°C isotherm boundary (Annex B.1)
             Contour iso500 = col.TP.ContourPts.First(c => c.Level == 500);
             double maxX = iso500.Points.Max(x => x.X);
             double minX = iso500.Points.Min(x => x.X);
             double maxY = iso500.Points.Max(x => x.Y);
             double minY = iso500.Points.Min(x => x.Y);
 
-            
-
             double dX = Math.Min(Math.Abs(minX - col.LX / 2), Math.Abs(maxX - col.LX / 2));
             double dY = Math.Min(Math.Abs(minY - col.LY / 2), Math.Abs(maxY - col.LY / 2));
 
-            // AR: Reduced Sectional Axial Concrete Capacity
-            double NRfi = (col.LX - 2 * dX) * (col.LY - 2 * dY) * 0.85 * col.ConcreteGrade.Fc / 1.5 / 1e3;
+            // Build 3D fire failure surface for the reduced section and check demand point
+            BuildFireDiagramFromComposites(col, BuildIso500Composites(col, dX, dY));
+            col.GetFireUtilisation();
+            bool res = col.CheckIsInsideFireID();
 
-            double xspace = (col.LX - 2 * (col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0)) / (col.NRebarX - 1);
-            double yspace = (col.LY - 2 * (col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0)) / (col.NRebarY - 1);
-            double area = Math.PI * Math.Pow(col.BarDiameter / 2, 2) / 1e6;
-            for (int i = 0; i < col.NRebarX; i++)
-            {
-                var x = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * xspace - col.LX / 2;
-                for (int j = 0; j < col.NRebarY; j++)
-                {
-                    var y = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + j * yspace - col.LY / 2;
-                    if (i == 0 || i == col.NRebarX - 1 || j == 0 || j == col.NRebarY - 1)
-                    {
-
-                        double temp = col.getTemp(new MWPoint2D(x, y));
-                        SteelData sd = steelData.First(s => s.Temp == temp);
-                        NRfi += area * col.SteelGrade.Fy / 1.15 * 1e3 * sd.kf;
-                    }
-                }
-            }
-
-            // check moments
-            double Mx = 0;
-            double My = 0;
-
-            // AR: Moment Checks in LX Direction
-
-            double As = Math.Pow(col.BarDiameter / 2, 2) * Math.PI / 1e6;
-
-            double As1Fsd = 0;
-            var yy = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.LY / 2;
-            for (int i = 0; i < col.NRebarX; i++)
-            {
-                var x = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * xspace - col.LX / 2;
-                double temp = col.getTemp(new MWPoint2D(x, yy));
-                As1Fsd += As * col.SteelGrade.Fy * steelData.First(s => s.Temp == temp).kf;
-            }
-            double X = As1Fsd / (col.LX - 2 * dX) / col.ConcreteGrade.Fc;
-
-            Mx = As1Fsd * Math.Abs(yy - (col.LY / 2 - X / 2)) + As1Fsd * (col.LY - 2 * yy);
-
-
-            // AR: Moment Checks in LY Direction
-
-            As1Fsd = 0;
-            var xx = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 - col.LX / 2;
-            for (int i = 0; i < col.NRebarY; i++)
-            {
-                var y = col.CoverToLinks + col.LinkDiameter + col.BarDiameter / 2.0 + i * yspace - col.LY / 2;
-                double temp = col.getTemp(new MWPoint2D(xx, y));
-                As1Fsd += As * col.SteelGrade.Fy * steelData.First(s => s.Temp == temp).kf;
-            }
-            X = As1Fsd / (col.LY - 2 * dY) / col.ConcreteGrade.Fc;
-
-            My = As1Fsd * Math.Abs(xx - (col.LX / 2 - X / 2)) + As1Fsd * (col.LX - 2 * xx);
-
-            // Expressions
             Formula f = new Formula();
             f.Narrative = "Nominal cover for fire and bond requirements";
             f.Expression = new List<string>();
-            f.Ref = "EN1992-1-2 ANNEX B.2";
+            f.Ref = "EN1992-1-2 Annex B.1";
             f.Expression.Add(@"Isotherm 500");
-            f.Expression.Add(@"a_x = " + Math.Round(dX) + " mm");
-            f.Expression.Add(@"a_y = " + Math.Round(dY) + " mm");
-            f.Expression.Add(@"N_{R,fi} = (L_x - 2 a_x)(L_y - 2 a_y)f_{cd} + A_s\times f_{yd,fi}= " + Math.Round(NRfi) + " kN");
+            f.Expression.Add(@"d_x = " + Math.Round(dX) + " mm");
+            f.Expression.Add(@"d_y = " + Math.Round(dY) + " mm");
+            f.Expression.Add(@"Reduced section: " + Math.Round(col.LX - 2 * dX) + " \times " + Math.Round(col.LY - 2 * dY) + " mm");
             f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
-            f.Expression.Add(@"M_{xR,fi} = " + Math.Round(Mx) + " kN.m");
-            f.Expression.Add(@"M_{xd,fi} = " + Math.Round(col.FireLoad.MEdx) + "kN.m");
-            f.Expression.Add(@"M_{yR,fi} = " + Math.Round(My) + " kN.m");
-            f.Expression.Add(@"M_{yd,fi} = " + Math.Round(col.FireLoad.MEdy) + "kN.m");
-
-
-            // AR: Simple Check of individual force components against their respective resistances.
-            // No consideration of the interaction forces between axial and flexural forces
-
-            bool res = (NRfi > col.FireLoad.P && Mx > col.FireLoad.MEdx && My > col.FireLoad.MEdy); // Want this Output
-
+            f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
+            f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
+            f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + " %");
             f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
             f.Conclusion = res ? "PASS" : "FAIL";
 
@@ -1519,6 +1404,7 @@ namespace ColumnDesignCalc
         public bool UpdateAdvancedFireCheck()
         {
             if (Column.fireDiagramFaces.Count == 0) UpdateFireID();
+            Column.GetFireUtilisation();
             return Column.CheckIsInsideFireID();
         }
 
@@ -1548,6 +1434,55 @@ namespace ColumnDesignCalc
         public bool CheckFireDesignTable(ref Formula f1, bool calcOnly = false)
         {
             Column c = Column;
+
+            // Method A validity guards — EN 1992-1-2 Cl 5.3.2
+            // l₀,fi ≤ 3000 mm
+            double l0fi = c.EffectiveLength * c.Length;
+            if (l0fi > 3000.0)
+            {
+                if (!calcOnly)
+                {
+                    f1.Expression.Add(@"l_{0,fi} = \beta \times l = " + Math.Round(c.EffectiveLength, 2) + @" \times " + Math.Round(c.Length, 0) + " = " + Math.Round(l0fi, 0) + " mm");
+                    f1.Expression.Add(@"Method A not applicable: l_{0,fi} = " + Math.Round(l0fi / 1000.0, 2) + " m > 3.0 m limit (Cl 5.3.2). Use Annex B or Advanced method.");
+                    f1.Status = CalcStatus.FAIL;
+                    f1.Conclusion = "FAIL — Method A not applicable: l₀,fi > 3.0 m";
+                }
+                return false;
+            }
+
+            // First-order eccentricity e₀ ≤ emax = min(0.15h, 100 mm) per Cl 5.3.2 (UK)
+            if (c.FireLoad.P > 0)
+            {
+                double e0 = Math.Max(Math.Abs(c.FireLoad.MEdx), Math.Abs(c.FireLoad.MEdy)) / c.FireLoad.P * 1000.0;
+                double emax = Math.Min(0.15 * Math.Min(c.LX, c.LY), 100.0);
+                if (e0 > emax)
+                {
+                    if (!calcOnly)
+                    {
+                        f1.Expression.Add(@"e_0 = max\left(M_{Ed,fi,x},M_{Ed,fi,y}\right) / N_{Ed,fi} = " + Math.Round(e0, 1) + " mm");
+                        f1.Expression.Add(@"e_{max} = min(0.15h, 100) = " + Math.Round(emax, 1) + " mm");
+                        f1.Expression.Add(@"Method A not applicable: e_0 > e_{max} (Cl 5.3.2). Use Annex B or Advanced method.");
+                        f1.Status = CalcStatus.FAIL;
+                        f1.Conclusion = "FAIL — Method A not applicable: e₀ = " + Math.Round(e0, 1) + " mm > emax = " + Math.Round(emax, 1) + " mm";
+                    }
+                    return false;
+                }
+            }
+
+            // Reinforcement ratio ρ ≤ 4% per Cl 5.3.2
+            double rho = c.GetSteelArea() / c.GetConcreteArea();
+            if (rho > 0.04)
+            {
+                if (!calcOnly)
+                {
+                    f1.Expression.Add(@"\rho = A_s / A_c = " + Math.Round(rho * 100, 1) + @"\%");
+                    f1.Expression.Add(@"Method A not applicable: \rho > 4\% (Cl 5.3.2). Use Annex B or Advanced method.");
+                    f1.Status = CalcStatus.FAIL;
+                    f1.Conclusion = "FAIL — Method A not applicable: ρ = " + Math.Round(rho * 100, 1) + "% > 4.0%";
+                }
+                return false;
+            }
+
             double Nrd = (c.GetSteelArea() * c.SteelGrade.Fy / gs + c.GetConcreteArea() * acc * c.ConcreteGrade.Fc / gc) / 1E3;
             double mufi = c.FireLoad.P / Nrd;
             // Eurocode Table 5.2.1a
@@ -1653,32 +1588,7 @@ namespace ColumnDesignCalc
 
             c.UpdateTP(newdesign);
 
-            List<Composite> composites = new List<Composite>();
-
-            // Materials
-            //Material concrete = new Material(ConcreteGrade.Name, MatYpe.Concrete, 0.85 * ConcreteGrade.Fc / 1.5, 0, ConcreteGrade.E);
-
-            // Creation of the concrete sections
-            for (int i = 1; i < c.TP.ContourPts.Count - 1; i++)
-            {
-                ConcreteData cd = concreteData.First(x => x.Temp == c.TP.ContourPts[i].Level);
-                Material concrete = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[i].Level, MatYpe.Concrete, cd.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd.Ec1, epsMax2: cd.Ecu1, dens: cd.density);
-                composites.Add(new ConcreteSection(c.TP.ContourPts[i].Points.Where((p, index) => index % 5 == 0).ToList(), concrete)); // reduces the number of points by 5
-            }
-            int n_last = c.TP.ContourPts.Count - 1;
-            ConcreteData cd_last = concreteData.First(x => x.Temp == c.TP.ContourPts[n_last].Level);
-            Material concrete_last = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[n_last].Level, MatYpe.Concrete, cd_last.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd_last.Ec1, epsMax2: cd_last.Ecu1, dens: cd_last.density);
-            composites.Add(new ConcreteSection(c.TP.ContourPts[n_last].Points.Distinct().ToList(), concrete_last));
-
-            // Creation of the rebars
-            for (int i = 0; i < c.Nrebars; i++)
-            {
-                double temp = c.GetRebarTemp(new MWPoint2D(c.RebarsPos[i].X, c.RebarsPos[i].Y));
-                SteelData sd = steelData.First(s => s.Temp == temp);
-                Material steel = new Material(c.SteelGrade.Name, MatYpe.Steel, sd.kf * c.SteelGrade.Fy / 1.15, sd.kf * c.SteelGrade.Fy / 1.15, sd.kE * c.SteelGrade.E);
-                Rebar r = new Rebar(MWPoint2D.Point2DByCoordinates(c.RebarsPos[i].X, c.RebarsPos[i].Y), Math.PI * Math.Pow(c.BarDiameter / 2.0, 2), steel);
-                composites.Add(r);
-            }
+            var composites = BuildAdvancedComposites(c);
 
             //if (c.Shape == GeoShape.Rectangular)
             //{
@@ -1795,10 +1705,100 @@ namespace ColumnDesignCalc
 
             //}
 
+            BuildFireDiagramFromComposites(c, composites);
+
+        }
+
+        // Builds the 3D fire failure surface from a pre-assembled composites list
+        private void BuildFireDiagramFromComposites(Column c, List<Composite> composites)
+        {
             Diagram d = new Diagram(composites, c.DiagramDisc);
             c.fireDiagramFaces = d.faces;
             c.fireDiagramVertices = d.vertices;
+        }
 
+        // Advanced composite builder — full temperature-zone discretisation
+        private List<Composite> BuildAdvancedComposites(Column c)
+        {
+            List<Composite> composites = new List<Composite>();
+            for (int i = 1; i < c.TP.ContourPts.Count - 1; i++)
+            {
+                ConcreteData cd = concreteData.First(x => x.Temp == c.TP.ContourPts[i].Level);
+                Material concrete = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[i].Level, MatYpe.Concrete, cd.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd.Ec1, epsMax2: cd.Ecu1, dens: cd.density);
+                composites.Add(new ConcreteSection(c.TP.ContourPts[i].Points.Where((p, index) => index % 5 == 0).ToList(), concrete));
+            }
+            int n_last = c.TP.ContourPts.Count - 1;
+            ConcreteData cd_last = concreteData.First(x => x.Temp == c.TP.ContourPts[n_last].Level);
+            Material concrete_last = new Material(c.ConcreteGrade.Name + "_" + c.TP.ContourPts[n_last].Level, MatYpe.Concrete, cd_last.k * 0.85 * c.ConcreteGrade.Fc / 1.5, 0, c.ConcreteGrade.E, epsMax: cd_last.Ec1, epsMax2: cd_last.Ecu1, dens: cd_last.density);
+            composites.Add(new ConcreteSection(c.TP.ContourPts[n_last].Points.Distinct().ToList(), concrete_last));
+            for (int i = 0; i < c.Nrebars; i++)
+            {
+                double temp = c.GetRebarTemp(new MWPoint2D(c.RebarsPos[i].X, c.RebarsPos[i].Y));
+                SteelData sd = steelData.First(s => s.Temp == temp);
+                Material steel = new Material(c.SteelGrade.Name, MatYpe.Steel, sd.kf * c.SteelGrade.Fy / gs, sd.kf * c.SteelGrade.Fy / gs, sd.kE * c.SteelGrade.E);
+                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(c.RebarsPos[i].X, c.RebarsPos[i].Y), Math.PI * Math.Pow(c.BarDiameter / 2.0, 2), steel));
+            }
+            return composites;
+        }
+
+        // Iso500 composite builder — single reduced rectangle at ambient fcd, rebars at kf(θ)·fyd
+        // EN 1992-1-2 Annex B.1: concrete inside 500°C isotherm treated at full ambient strength
+        private List<Composite> BuildIso500Composites(Column col, double dX, double dY)
+        {
+            double rLX = col.LX - 2 * dX;
+            double rLY = col.LY - 2 * dY;
+            Material concrete = new Material(col.ConcreteGrade.Name + "_iso500", MatYpe.Concrete,
+                acc * col.ConcreteGrade.Fc / gc, 0, col.ConcreteGrade.E,
+                epsMax: 0.0035, epsMax2: 0.00175, dens: col.ConcreteGrade.Density);
+            var rectPoints = new List<MWPoint2D>
+            {
+                new MWPoint2D(-rLX / 2, -rLY / 2),
+                new MWPoint2D( rLX / 2, -rLY / 2),
+                new MWPoint2D( rLX / 2,  rLY / 2),
+                new MWPoint2D(-rLX / 2,  rLY / 2)
+            };
+            var composites = new List<Composite>();
+            composites.Add(new ConcreteSection(rectPoints, concrete));
+            for (int i = 0; i < col.Nrebars; i++)
+            {
+                double temp = col.GetRebarTemp(new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y));
+                SteelData sd = steelData.First(s => s.Temp == temp);
+                Material steel = new Material(col.SteelGrade.Name, MatYpe.Steel,
+                    sd.kf * col.SteelGrade.Fy / gs, sd.kf * col.SteelGrade.Fy / gs, sd.kE * col.SteelGrade.E);
+                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
+                    Math.PI * Math.Pow(col.BarDiameter / 2.0, 2), steel));
+            }
+            return composites;
+        }
+
+        // Zone Method composite builder — az-reduced rectangle at ambient fcd, rebars at kf(θ)·fyd
+        // EN 1992-1-2 Annex B.2: kc,m embedded in az; concrete inside treated at full ambient strength
+        private List<Composite> BuildZoneComposites(Column col, double az)
+        {
+            double rLX = col.LX - 2 * az;
+            double rLY = col.LY - 2 * az;
+            Material concrete = new Material(col.ConcreteGrade.Name + "_zone", MatYpe.Concrete,
+                acc * col.ConcreteGrade.Fc / gc, 0, col.ConcreteGrade.E,
+                epsMax: 0.0035, epsMax2: 0.00175, dens: col.ConcreteGrade.Density);
+            var rectPoints = new List<MWPoint2D>
+            {
+                new MWPoint2D(-rLX / 2, -rLY / 2),
+                new MWPoint2D( rLX / 2, -rLY / 2),
+                new MWPoint2D( rLX / 2,  rLY / 2),
+                new MWPoint2D(-rLX / 2,  rLY / 2)
+            };
+            var composites = new List<Composite>();
+            composites.Add(new ConcreteSection(rectPoints, concrete));
+            for (int i = 0; i < col.Nrebars; i++)
+            {
+                double temp = col.GetRebarTemp(new MWPoint2D(col.RebarsPos[i].X, col.RebarsPos[i].Y));
+                SteelData sd = steelData.First(s => s.Temp == temp);
+                Material steel = new Material(col.SteelGrade.Name, MatYpe.Steel,
+                    sd.kf * col.SteelGrade.Fy / gs, sd.kf * col.SteelGrade.Fy / gs, sd.kE * col.SteelGrade.E);
+                composites.Add(new Rebar(MWPoint2D.Point2DByCoordinates(col.RebarsPos[i].X, col.RebarsPos[i].Y),
+                    Math.PI * Math.Pow(col.BarDiameter / 2.0, 2), steel));
+            }
+            return composites;
         }
 
         public double[] GetEmbodiedCarbon()

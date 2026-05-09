@@ -152,6 +152,7 @@ namespace ColumnDesignCalc
         public double UtilMx { get; set; } = 0;
         public double UtilMy { get; set; } = 0;
         public double Util3D { get; set; } = 0;
+        public double Util3D_Fire { get; set; } = -1;
 
         const double concreteVolMass = 2.5e3;
         const double steelVolMass = 7.5e3;
@@ -434,7 +435,6 @@ namespace ColumnDesignCalc
         {
             List<Composite> composites = new List<Composite>();
             // Materials
-            double fc_steel = Math.Min(0.00175 * SteelGrade.E * 1E3, SteelGrade.Fy / 1.15);
             Material concrete = new Material(ConcreteGrade.Name, MatYpe.Concrete, 0.85 * ConcreteGrade.Fc / 1.5, 0, ConcreteGrade.E, epsMax: 0.0035, epsMax2: 0.00175, dens: ConcreteGrade.Density);
             Material steel = new Material(SteelGrade.Name, MatYpe.Steel, SteelGrade.Fy / 1.15, SteelGrade.Fy / 1.15, SteelGrade.E);
             
@@ -1499,6 +1499,58 @@ namespace ColumnDesignCalc
             Util3D = (Util[6] != bigN || Util[7] != bigN) ? Math.Round(Math.Min(Util[6], Util[7]), 1) : -1;
         }
 
+        // Ray-cast from origin through the fire demand point to find utilisation against the fire failure surface.
+        // Returns Util3D_Fire as a fraction (0–1+); multiply by 100 for percentage display.
+        public void GetFireUtilisation()
+        {
+            Util3D_Fire = -1;
+            if (fireDiagramFaces == null || fireDiagramFaces.Count == 0) return;
+            if (FireLoad == null) return;
+
+            double bigN = 1E6;
+            MWPoint3D p0 = new MWPoint3D(FireLoad.MEdx, FireLoad.MEdy, -FireLoad.P);
+            MWPoint3D p3D_pos = new MWPoint3D(1e5 * FireLoad.MEdx, 1e5 * FireLoad.MEdy, -1e5 * FireLoad.P);
+            MWPoint3D p3D_neg = new MWPoint3D(-1e5 * FireLoad.MEdx, -1e5 * FireLoad.MEdy, 1e5 * FireLoad.P);
+
+            MWPoint3D[] points = new MWPoint3D[] { p3D_pos, p3D_neg };
+            double[] interDist = new double[] { bigN, bigN };
+            double[] util = new double[] { bigN, bigN };
+
+            for (int i = 0; i < fireDiagramFaces.Count; i++)
+            {
+                for (int j = 0; j < points.Length; j++)
+                {
+                    MWPoint3D pInter0 = Polygon3D.PlaneLineIntersection(new MWPoint3D[] { p0, points[j] }, fireDiagramFaces[i].Points);
+                    if (pInter0.X != double.NaN)
+                    {
+                        MWPoint3D pInter = pInter0;
+                        List<MWPoint3D> pts = fireDiagramFaces[i].Points;
+                        double a1 = Vectors3D.TriangleArea(new MWVector3D(pts[0].X - pInter.X, pts[0].Y - pInter.Y, pts[0].Z - pInter.Z),
+                                                           new MWVector3D(pts[1].X - pInter.X, pts[1].Y - pInter.Y, pts[1].Z - pInter.Z));
+                        double a2 = Vectors3D.TriangleArea(new MWVector3D(pts[1].X - pInter.X, pts[1].Y - pInter.Y, pts[1].Z - pInter.Z),
+                                                           new MWVector3D(pts[2].X - pInter.X, pts[2].Y - pInter.Y, pts[2].Z - pInter.Z));
+                        double a3 = Vectors3D.TriangleArea(new MWVector3D(pts[2].X - pInter.X, pts[2].Y - pInter.Y, pts[2].Z - pInter.Z),
+                                                           new MWVector3D(pts[0].X - pInter.X, pts[0].Y - pInter.Y, pts[0].Z - pInter.Z));
+                        double a0 = Vectors3D.TriangleArea(new MWVector3D(pts[1].X - pts[0].X, pts[1].Y - pts[0].Y, pts[1].Z - pts[0].Z),
+                                                           new MWVector3D(pts[2].X - pts[0].X, pts[2].Y - pts[0].Y, pts[2].Z - pts[0].Z));
+                        if (Math.Abs(a1 + a2 + a3 - a0) < 1E-3)
+                        {
+                            double inter = Points.Distance3D(pInter, p0);
+                            if (inter < interDist[j])
+                            {
+                                interDist[j] = inter;
+                                double dist0 = Points.Distance3D(new MWPoint3D(0, 0, 0), p0);
+                                double dist1 = Points.Distance3D(new MWPoint3D(0, 0, 0), pInter);
+                                util[j] = Math.Abs(dist0 / dist1);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Util3D_Fire = (util[0] != bigN || util[1] != bigN) ? Math.Min(util[0], util[1]) : -1;
+        }
+
         /// <summary>
         /// Gets the 3 2D interaction diagrams intersecting at the position of the selected load case
         /// </summary>
@@ -1508,7 +1560,7 @@ namespace ColumnDesignCalc
             GetMxNMap();
             GetMyNMap();
 
-            if(FireDesignMethod == FDesignMethod.Advanced)
+            if(fireDiagramFaces.Count > 0)
             {
                 GetFireMxMyMap();
                 GetFireMxNMap();
