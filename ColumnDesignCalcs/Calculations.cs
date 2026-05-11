@@ -1715,16 +1715,15 @@ namespace ColumnDesignCalc
             bool res = col.CheckIsInsideFireID();
 
             Formula f = new Formula();
-            f.Narrative = "Fire design — Isotherm 500";
-            f.Expression = new List<string>();
             f.Ref = "EN1992-1-2 Annex B.1";
-            f.Expression.Add(@"Isotherm 500");
+            f.Expression = new List<string>();
+            f.Narrative = "Fire design — Isotherm 500";
             f.Expression.Add(@"d_x = " + Math.Round(dX) + " mm");
             f.Expression.Add(@"d_y = " + Math.Round(dY) + " mm");
             f.Expression.Add(
                 @"Reduced section: "
                     + Math.Round(rLX_iso)
-                    + " \times "
+                    + @"\times "
                     + Math.Round(rLY_iso)
                     + " mm"
             );
@@ -1742,32 +1741,6 @@ namespace ColumnDesignCalc
                     + Math.Round(Math.Max(rLY_iso / 30.0, 20.0), 1)
                     + " mm"
             );
-            f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
-            f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
-            f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
-
-            var utt_mx_fire = Math.Round(col.UtilMx_Fire, 1);
-            var utt_my_fire = Math.Round(col.UtilMy_Fire, 1);
-            var utt_p_fire = Math.Round(col.UtilP_Fire, 1);
-            var utt_fire = Math.Round(col.Util3D_Fire, 1);
-
-            f.Expression.Add(@"Util_Mx_fire =  " + utt_mx_fire.ToString());
-            f.Expression.Add(@"Util_{My,fire} =  " + utt_my_fire.ToString() + " pct");
-            f.Expression.Add(@"Util_{N,fire} =  " + utt_p_fire.ToString());
-            f.Expression.Add(@"Util_fire =  " + utt_fire.ToString());
-
-            //f.Narrative.Add(
-            //    $@"Util_3D,fire = {utt_fire} %" //, Util_Mx,fire = {utt_mx_fire} %, Util_My,fire = {utt_my_fire} %, Util_N,fire = {utt_p_fire} %"
-            //);
-
-            //f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1));
-
-            //if (col.UtilMx_Fire >= 0)
-            //    f.Expression.Add(@"Util_Mx,fire = " + Math.Round(col.UtilMx_Fire, 1));
-            //if (col.UtilMy_Fire >= 0)
-            //    f.Expression.Add(@"Util_My,fire = " + Math.Round(col.UtilMy_Fire, 1));
-            //if (col.UtilP_Fire >= 0)
-            //    f.Expression.Add(@"Util_N,fire = " + Math.Round(col.UtilP_Fire, 1));
 
             // Concrete design strength (ambient — kc = 1 inside 500°C isotherm per Annex B.1)
             double fcdFi_iso = Math.Round(acc * col.ConcreteGrade.Fc / gc, 1);
@@ -1789,6 +1762,7 @@ namespace ColumnDesignCalc
                     rebarGroups_iso[rTemp] = (0, rsd.kf);
                 rebarGroups_iso[rTemp] = (rebarGroups_iso[rTemp].count + 1, rsd.kf);
             }
+
             f.Expression.Add(@"H" + col.BarDiameter + " bar temperatures:");
             foreach (var kvp in rebarGroups_iso)
             {
@@ -1806,10 +1780,37 @@ namespace ColumnDesignCalc
                 );
             }
 
-            //f.Expression.Add(@"\Util_{Mx,fire} = " + Math.Round(col.UtilMx_Fire * 100, 1) + "%");
-            //f.Expression.Add(@"\Util_{My,fire} = " + Math.Round(col.UtilMy_Fire * 100, 1) + "%");
-            //f.Expression.Add(@"\Util_{N,fire} = " + Math.Round(col.UtilP_Fire * 100, 1) + "%");
-            //f.Expression.Add(@"\Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1) + "%");
+
+
+            f.Expression.Add(@"N_{Ed,fi} = " + Math.Round(col.FireLoad.P) + " kN");
+            f.Expression.Add(@"M_{xEd,fi} = " + Math.Round(col.FireLoad.MEdx) + " kN.m");
+            f.Expression.Add(@"M_{yEd,fi} = " + Math.Round(col.FireLoad.MEdy) + " kN.m");
+
+            var utt_mx_fire = Math.Round(col.UtilMx_Fire, 1);
+            var utt_my_fire = Math.Round(col.UtilMy_Fire, 1);
+            var utt_p_fire = Math.Round(col.UtilP_Fire, 1);
+            var utt_fire = Math.Round(col.Util3D_Fire * 100, 1); // Already a uttilisation 0-1.0
+
+            f.Expression.Add(@"Util_{Mx,fire} =  " + utt_mx_fire.ToString() + @" \%");
+            f.Expression.Add(@"Util_{My,fire} =  " + utt_my_fire.ToString() + @" \%");
+            f.Expression.Add(@"Util_{N,fire} =  " + utt_p_fire.ToString() + @" \%");
+            f.Expression.Add(@"Util_{3D,fire} =  " + utt_fire.ToString() + @" \%");
+
+            //f.Narrative.Add(
+            //    $@"Util_3D,fire = {utt_fire} %" //, Util_Mx,fire = {utt_mx_fire} %, Util_My,fire = {utt_my_fire} %, Util_N,fire = {utt_p_fire} %"
+            //);
+
+            //f.Expression.Add(@"Util_{3D,fire} = " + Math.Round(col.Util3D_Fire * 100, 1));
+
+            //if (col.UtilMx_Fire >= 0)
+            //    f.Expression.Add(@"Util_Mx,fire = " + Math.Round(col.UtilMx_Fire, 1));
+            //if (col.UtilMy_Fire >= 0)
+            //    f.Expression.Add(@"Util_My,fire = " + Math.Round(col.UtilMy_Fire, 1));
+            //if (col.UtilP_Fire >= 0)
+            //    f.Expression.Add(@"Util_N,fire = " + Math.Round(col.UtilP_Fire, 1));
+
+
+
 
             f.Status = res ? CalcStatus.PASS : CalcStatus.FAIL;
             f.Conclusion = (res ? "PASS" : "FAIL");
